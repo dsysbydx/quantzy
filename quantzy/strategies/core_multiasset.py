@@ -141,11 +141,35 @@ UNIVERSE = Universe(
 )
 START = "1998-12-22"  # the sector SPDRs' first day
 
-# Long-run Sharpe priors, set by judgment rather than fitted: equities earn the most per unit
-# of risk, Treasuries a little less, gold and commodities less again, and a long dollar
-# position has no premium at all. DBC is set to the S&P GSCI's excess Sharpe since 1984 (0.09,
-# ``research_prior_check.py``): commodity futures lose roll yield, and an inflation hedge is
-# insurance, which argues for a lower return, not a higher one (``research_dbc_prior.py``).
+# Long-run Sharpe priors over T-bills, set by judgment rather than fitted. The principle: a
+# premium is paid for holding what loses in bad times; what pays off in bad times is insurance
+# and earns little or nothing. Order matters more than level (``research_prior_sensitivity``:
+# flat priors ~ saved, inverted -0.41), so each class's place in the order is argued here.
+#
+# * Equities 0.30: the equity premium (cash flows and prices collapse in recessions). World
+#   equities ~0.25-0.30 over bills since 1900 (Dimson-Marsh-Staunton); the US 0.38-0.51, a
+#   survivor (``research_prior_check``). Equal across sectors: CAPM would scale with beta, the
+#   low-vol anomaly the other way; equal Sharpe is the compromise.
+# * Treasuries 0.25 (plus carry, below): the term premium for inflation and rate risk. Era-
+#   dependent: a premium when inflation drives risk and bonds fall with stocks (1970s, 2022),
+#   ~0 or less when bonds hedge crashes (2000-2020). 0.20-0.24 since 1962/1977, but -0.21 in
+#   1960-79 and +0.38 in 1980-99 (falling yields, a one-off). 0.25 is the top of a defensible
+#   0.15-0.25; the carry half lets the curve say when the premium is there.
+# * Gold 0.20: no cash flow, no growth; it roughly keeps purchasing power, so ~0 over bills in
+#   the long run, and as crisis insurance, if anything below. The record is start-date driven:
+#   ~0.2-0.25 from the 1971 peg (a one-time repricing), ~0 since 1980, 0.60 since 2000 (real
+#   price from near its low to near its high). The weakest prior in the set: defensible at
+#   0-0.10 on economics. But the book needs it: at 0.10, Sharpe train 1.31 / test 1.39
+#   against 1.41 / 1.48, and the covariance alone does not keep gold in (13% -> 6% of NAV);
+#   history (from gold's 1995-2001 bear market) is level (``research_gold_prior.py``). Kept,
+#   knowing train and test are gold's best era.
+# * DBC 0.09: hedging pressure and rebalancing return against roll yield and the insurance
+#   argument; strong before ~2004 (Gorton-Rouwenhorst), weak since; the S&P GSCI's excess
+#   Sharpe since 1984 (``research_dbc_prior.py``). Futures carry is a time-varying signal, not
+#   a reason to raise the prior.
+# * US dollar 0.00: no compensated risk for a US investor (it rises in global crises); DXY
+#   roughly flat since 1971 and its rate differential changes sign over cycles. Carry, if
+#   wanted, belongs in a time-varying term, as for Treasuries (anchor 0.25 + carry).
 CLASS_SR = {"US sectors": 0.3, "equity index": 0.3, "Treasuries": 0.25,
             "gold & commodities": 0.2, "US dollar": 0.0}
 PRIOR_SR = {t: CLASS_SR[c] for c, ts in CLASSES.items() for t in ts} | {"DBC": 0.09}
