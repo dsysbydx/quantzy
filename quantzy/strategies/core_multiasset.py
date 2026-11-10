@@ -96,6 +96,10 @@ Snapshot (2008-09-10 .. 2026-10-16, trades charged 1-5 bp by ETF, borrow at T-bi
     against -6.4%. Adopted after the book lost 4.4% on 2026-11-05 at 125% of capital in
     equities. An equity class cap (``PortfolioConfig.group_caps``) was tested at 70-100% and
     not adopted (user's call): free over 30 years, but it cost 2026's return.
+    DBC's prior 0.15 -> 0.09 (2026-11-10, ``research_dbc_prior.py``; a judgment call, the
+    backtest cannot tell them apart): Sharpe train 1.412 / test 1.476 against 1.402 / 1.475,
+    history 1.192 against 1.224; DBC averaged 0.4% of NAV in test against 1.2%. It mattered
+    on 2026-11-09, after the cut in XLK: DBC 10.4% against 14.8%.
     Sharpe is return over vol with no cash deduction.
 """
 
@@ -138,11 +142,13 @@ UNIVERSE = Universe(
 START = "1998-12-22"  # the sector SPDRs' first day
 
 # Long-run Sharpe priors, set by judgment rather than fitted: equities earn the most per unit
-# of risk, Treasuries a little less, gold and commodities less again (commodity futures lose
-# roll yield), and a long dollar position has no premium at all.
+# of risk, Treasuries a little less, gold and commodities less again, and a long dollar
+# position has no premium at all. DBC is set to the S&P GSCI's excess Sharpe since 1984 (0.09,
+# ``research_prior_check.py``): commodity futures lose roll yield, and an inflation hedge is
+# insurance, which argues for a lower return, not a higher one (``research_dbc_prior.py``).
 CLASS_SR = {"US sectors": 0.3, "equity index": 0.3, "Treasuries": 0.25,
             "gold & commodities": 0.2, "US dollar": 0.0}
-PRIOR_SR = {t: CLASS_SR[c] for c, ts in CLASSES.items() for t in ts} | {"DBC": 0.15}
+PRIOR_SR = {t: CLASS_SR[c] for c, ts in CLASSES.items() for t in ts} | {"DBC": 0.09}
 
 #: Treasuries' prior moves half way from 0.25 to carry over long-run vol, where carry is the
 #: long yield minus the 3-month bill (``research_term_spread_prior.py``).
