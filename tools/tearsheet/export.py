@@ -112,12 +112,23 @@ def with_overlays(r: pd.Series, b, weights: pd.DataFrame) -> pd.Series:
     return out
 
 
+def tbill_returns(b, idx: pd.DatetimeIndex) -> pd.Series:
+    """The T-bill sleeve's daily return on ``idx``: the rate Sharpe is measured over."""
+    return b.prices[core.CASH].pct_change(fill_method=None).reindex(idx).fillna(0.0)
+
+
+def excess_sharpe(r: pd.Series, rf: pd.Series) -> float:
+    """Annualized Sharpe of ``r`` over the T-bill ``rf`` (aligned on ``r``'s dates)."""
+    e = r - rf.reindex(r.index).fillna(0.0)
+    return float(e.mean() / e.std() * np.sqrt(TRADING_DAYS))
+
+
 def results(data: str, strategy: tuple, baseline: tuple) -> dict:
     """The strategy, baseline and benchmarks over one run's full history."""
     b = LOADERS[data]()
     (r_core, w1, t1, c1), (r0, *_) = strategy, baseline
     r1 = with_overlays(r_core, b, w1)
-    print(f"{data}: core only Sharpe {r_core.mean() / r_core.std() * np.sqrt(TRADING_DAYS):.2f}")
+    print(f"{data}: core only Sharpe over T-bills {excess_sharpe(r_core, tbill_returns(b, r_core.index)):.2f}")
     equal = FixedWeights(core.UNIVERSE, holdings=core.RISKY,
                          cost_model=LinearCost(0.0, spread_bps=dict(core.EXECUTION_COST_BPS)))
     ew = WalkForwardBacktester(rebalance_every=21, warmup=core.warmup(b)).run(b, equal).returns
@@ -125,7 +136,7 @@ def results(data: str, strategy: tuple, baseline: tuple) -> dict:
     rets = pd.DataFrame({"strategy": r1, "baseline": r0.reindex(idx).fillna(0),
                          "equal": ew.reindex(idx).fillna(0),
                          "qqq": b.prices["QQQ"].pct_change(fill_method=None).reindex(idx).fillna(0)})
-    return {"b": b, "rets": rets, "w": w1.reindex(idx).fillna(0),
+    return {"b": b, "rets": rets, "rf": tbill_returns(b, idx), "w": w1.reindex(idx).fillna(0),
             "turnover": t1.reindex(idx).fillna(0), "cost": c1.reindex(idx).fillna(0)}
 
 
@@ -143,6 +154,7 @@ def view(res: dict, start: str | None, end: str | None) -> dict:
     return {
         "dates": [d.strftime("%Y-%m-%d") for d in idx],
         "rets": {k: rets[k].round(7).tolist() for k in rets},
+        "rf": res["rf"].reindex(idx).fillna(0.0).round(8).tolist(),  # T-bill, for Sharpe
         "class_w": {c: class_w[c].round(4).tolist() for c in class_w},
         "asset_w_avg": w1.mean().round(4).to_dict(),
         "asset_w_last": w1.iloc[-1].round(4).to_dict(),
@@ -187,11 +199,17 @@ def proxy_table() -> list[dict]:
     return rows
 
 
-def export(out: Path) -> dict[str, pd.DataFrame]:
+def compute_runs() -> dict[str, dict]:
+    """:func:`results` for each of :data:`LOADERS`, the strategy and baseline run in parallel."""
     with ProcessPoolExecutor(4) as pool:
         jobs = {(d, w): pool.submit(run, w, d) for d in LOADERS for w in ("strategy", "baseline")}
-        runs = {d: results(d, jobs[d, "strategy"].result(), jobs[d, "baseline"].result())
+        return {d: results(d, jobs[d, "strategy"].result(), jobs[d, "baseline"].result())
                 for d in LOADERS}
+
+
+def export(out: Path, runs: dict[str, dict] | None = None) -> dict[str, pd.DataFrame]:
+    """Write the page; ``runs`` from :func:`compute_runs`, computed here if not given."""
+    runs = compute_runs() if runs is None else runs
     views = {key: {"label": label, "note": note, **view(runs[data], a, z)}
              for key, label, data, a, z, note in VIEWS}
     last = max(runs[d]["rets"].index[-1] for d in LOADERS)
@@ -209,11 +227,13 @@ def main() -> None:
     ap.add_argument("--out", default=".cache/tearsheet/core_multiasset.html")
     out = Path(ap.parse_args().out)
     ann = np.sqrt(TRADING_DAYS)
-    for name, rets in export(out).items():
+    runs = compute_runs()
+    rf = {key: runs[d]["rf"].loc[a:z] for key, _, d, a, z, _ in VIEWS}
+    for name, rets in export(out, runs).items():
         print(f"{name}: {rets.index[0].date()} .. {rets.index[-1].date()}")
         for k, v in rets.items():
             print(f"  {k:9s} return {v.mean() * TRADING_DAYS:6.2%}  vol {v.std() * ann:6.2%}"
-                  f"  Sharpe {v.mean() / v.std() * ann:.2f}")
+                  f"  Sharpe over T-bills {excess_sharpe(v, rf[name]):.2f}")
     print(f"wrote {out}")
 
 

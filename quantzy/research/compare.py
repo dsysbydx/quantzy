@@ -20,7 +20,8 @@ from quantzy.metrics import annualized_return, annualized_vol, max_drawdown, sha
 Run = BacktestResult | pd.Series
 
 
-def summarize(returns: pd.Series, result: BacktestResult | None = None) -> dict[str, float]:
+def summarize(returns: pd.Series, result: BacktestResult | None = None, *,
+              rf: float | pd.Series = 0.0) -> dict[str, float]:
     """Headline metrics for one return series.
 
     Args:
@@ -28,13 +29,16 @@ def summarize(returns: pd.Series, result: BacktestResult | None = None) -> dict[
         result: The run they came from, if any. Supplies turnover, which is counted from
             the decisions traded inside the window -- not from the held weights, whose
             day-to-day drift is not trading.
+        rf: Per-period risk-free return for the Sharpe ratio, a constant or a series such
+            as the T-bill sleeve's daily return. Pass the T-bill: since 2026-12-18 reports
+            measure Sharpe over it. The default 0 keeps older studies reproducible.
     """
     ann_ret = annualized_return(returns)
     mdd = max_drawdown(returns)
     out = {
         "ann_return": ann_ret,
         "ann_vol": annualized_vol(returns),
-        "sharpe": sharpe_ratio(returns),
+        "sharpe": sharpe_ratio(returns, rf),
         "max_dd": mdd,
         "calmar": ann_ret / -mdd if mdd < 0 else float("nan"),
         "turnover": float("nan"),
@@ -62,7 +66,8 @@ def _aligned_returns(runs: Mapping[str, Run], align: bool) -> dict[str, pd.Serie
     return series
 
 
-def yearly(runs: Mapping[str, Run], *, align: bool = True) -> pd.DataFrame:
+def yearly(runs: Mapping[str, Run], *, align: bool = True,
+           rf: float | pd.Series = 0.0) -> pd.DataFrame:
     """Calendar-year metrics for each run, over the dates they share.
 
     Returns:
@@ -70,7 +75,8 @@ def yearly(runs: Mapping[str, Run], *, align: bool = True) -> pd.DataFrame:
         years x runs table. ``return`` is the compounded return within the year -- not
         annualized, so a partial first or last year reads as year-to-date. ``vol`` and
         ``sharpe`` are annualized from that year's days; ``max_dd`` is the worst drawdown
-        within the year. ``days`` counts the trading days, flagging partial years.
+        within the year. ``days`` counts the trading days, flagging partial years. ``rf`` is
+        the risk-free return for ``sharpe``, as in :func:`summarize`.
     """
     series = _aligned_returns(runs, align)
     tables: dict[str, pd.DataFrame] = {}
@@ -80,7 +86,7 @@ def yearly(runs: Mapping[str, Run], *, align: bool = True) -> pd.DataFrame:
             {
                 "return": g.apply(lambda r: float((1.0 + r).prod() - 1.0)),
                 "vol": g.apply(annualized_vol),
-                "sharpe": g.apply(sharpe_ratio),
+                "sharpe": g.apply(lambda r: sharpe_ratio(r, rf)),
                 "max_dd": g.apply(max_drawdown),
                 "days": g.size(),
             }
@@ -98,6 +104,7 @@ def compare(
     split_date: pd.Timestamp | str | None = None,
     *,
     align: bool = True,
+    rf: float | pd.Series = 0.0,
 ) -> pd.DataFrame:
     """One row per run, one column per metric -- optionally split into train and test.
 
@@ -109,6 +116,7 @@ def compare(
             ``train`` and ``test``.
         align: Trim every run to the dates all of them share. Leave on unless you mean to
             compare different windows.
+        rf: Risk-free return for ``sharpe``, as in :func:`summarize`.
 
     Returns:
         A frame indexed by label. ``turnover`` is annualized one-way turnover (1.0 = the
@@ -121,6 +129,7 @@ def compare(
             label: summarize(
                 s.loc[window],
                 runs[label] if isinstance(runs[label], BacktestResult) else None,
+                rf=rf,
             )
             for label, s in series.items()
         }

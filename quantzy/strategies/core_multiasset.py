@@ -100,7 +100,18 @@ Snapshot (2008-09-10 .. 2026-10-16, trades charged 1-5 bp by ETF, borrow at T-bi
     backtest cannot tell them apart): Sharpe train 1.412 / test 1.476 against 1.402 / 1.475,
     history 1.192 against 1.224; DBC averaged 0.4% of NAV in test against 1.2%. It mattered
     on 2026-11-09, after the cut in XLK: DBC 10.4% against 14.8%.
-    Sharpe is return over vol with no cash deduction.
+    Borrowing at T-bill + 1% instead of + 0.5% (2026-12-18, IBKR Pro's tiers blended at
+    ~$0.8M borrowed, ``research_implementation_cost``), and Sharpe measured over the T-bill
+    from here on (data to 2026-12-17, core plus overlays): Sharpe over T-bills 1.21 (train
+    1.38 / test 1.22, 2022 on 0.66) against 1.23 at + 0.5%; return 13.3% (11.9% over
+    T-bills), vol 9.8%, max drawdown -15.2% (Dec 2008 - Mar 2009), Calmar 0.87; core only
+    0.98. The same book as return over vol, the convention above, is 1.36. The spread costs
+    0.13% a year (the core borrows ~26% of NAV; the overlays' financing is not charged).
+    Sharpe figures above this paragraph are return over vol with no cash deduction; that
+    flattered variants holding more cash or borrowing less, most since 2022: over T-bills,
+    risk aversion 1.5 / 2 / 3 / 4 gives 1.18 / 1.23 / 1.27 / 1.31 (as recorded 1.31 / 1.37 /
+    1.44 / 1.52), flat since 2022 (0.66 / 0.67 / 0.63 / 0.70), and 2 against 1.5 at matched
+    vol is +0.41% a year, t 1.2. Risk aversion 2 stands, for its vol and drawdown.
 """
 
 from __future__ import annotations
@@ -197,7 +208,9 @@ PORTFOLIO = PortfolioConfig(
     # the noisy daily target lowered Sharpe at every looser setting tried.
     cost_aversion=48.0,
     execution_cost_bps=EXECUTION_COST_BPS,
-    borrow_spread_bps=50.0,
+    # Margin at IBKR Pro: benchmark + 1.5% to $100k, + 1% to $1M, + 0.75% to $50M. 1% is the
+    # blend at ~$0.8M borrowed (``research_implementation_cost``); 0.5% until 2026-12-18.
+    borrow_spread_bps=100.0,
     risk_halflives=(5, 20, 60),
 )
 

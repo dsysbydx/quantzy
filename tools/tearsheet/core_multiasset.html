@@ -96,12 +96,12 @@ ul { margin: 0; padding-left: 20px; display: grid; gap: 6px; max-width: 75ch }
   <div class="eyebrow">quantzy · strategies.core_multiasset · backtest tear-sheet</div>
   <h1>Multi-Asset Trend Book</h1>
   <p class="updated" id="updated"></p>
-  <p class="lede">17 ETFs plus T-bills, rebalanced daily by mean-variance, with up to 1.3× gross exposure. Expected return is a class Sharpe prior (for Treasuries, half way to the yield curve's carry) plus a small slow-trend tilt (price against its 200-day EMA and the 64/256 EMA crossover) and, on the equity ETFs, the variance risk premium (VIX² minus SPY's realized variance). On top run four rule-based overlays: 0.5× NAV in TLT over the last two trading days of each month, when bond index funds extend duration; over the same two days, up to 0.25× NAV long or short SPY against the month's stock–bond rebalancing by balanced funds (short when stocks have beaten bonds month to date); 0.125× NAV short IEF and TLT over the five trading days into each 10- and 30-year Treasury auction, while dealers make room for new supply; and, from 2011, VIXY (VIX futures): 0.05× NAV while the VIX is calm (on once it closes at or below 13), and also whenever the book is heavy in equities, 0.10 × (equity weight − 75%), so 0.05× at 125% of capital; nothing is bought once the VIX reaches 30. Daily returns are net of per-ETF trading cost (1 to 5 bp one way) and of borrowing at the T-bill rate plus 0.5%. Sharpe is return over vol, with no cash deduction.</p>
+  <p class="lede">17 ETFs plus T-bills, rebalanced daily by mean-variance, with up to 1.3× gross exposure. Expected return is a class Sharpe prior (for Treasuries, half way to the yield curve's carry) plus a small slow-trend tilt (price against its 200-day EMA and the 64/256 EMA crossover) and, on the equity ETFs, the variance risk premium (VIX² minus SPY's realized variance). On top run four rule-based overlays: 0.5× NAV in TLT over the last two trading days of each month, when bond index funds extend duration; over the same two days, up to 0.25× NAV long or short SPY against the month's stock–bond rebalancing by balanced funds (short when stocks have beaten bonds month to date); 0.125× NAV short IEF and TLT over the five trading days into each 10- and 30-year Treasury auction, while dealers make room for new supply; and, from 2011, VIXY (VIX futures): 0.05× NAV while the VIX is calm (on once it closes at or below 13), and also whenever the book is heavy in equities, 0.10 × (equity weight − 75%), so 0.05× at 125% of capital; nothing is bought once the VIX reaches 30. Daily returns are net of per-ETF trading cost (1 to 5 bp one way) and of borrowing at the T-bill rate plus 1%. Sharpe is return over the T-bill rate, over vol.</p>
   <div class="spec">mu_i    = vol_i × (SR_class + 0.05 × trend_ema200_i + 0.037 × ewmac64_256_i + 0.091 × vrp [equity ETFs] + 0.10 × dollar value [UUP])
-SR      = equity 0.30 · GLD 0.20 · DBC 0.15 · UUP 0 · IEF/TLT 0.5 × 0.25 + 0.5 × (long yield − 3m bill) / vol (7%, 14%)
+SR      = equity 0.30 · GLD 0.20 · DBC 0.09 · UUP 0 · IEF/TLT 0.5 × 0.25 + 0.5 × (long yield − 3m bill) / vol (7%, 14%)
 risk    = ewma_blend(5, 20, 60)                           sizing: risk aversion 2, no hard vol limit (~10% vol)
 limits  = long only · max 1.3× gross, borrowed vs T-bills · 20% per ETF as a share of the invested book
-trading = optimizer band 5 bp × 48 on every leg incl. cash · charged 1–5 bp by ETF, cash free · borrow at T-bill + 50 bp
+trading = optimizer band 5 bp × 48 on every leg incl. cash · charged 1–5 bp by ETF, cash free · borrow at T-bill + 100 bp
 period  = <span id="period"></span>
 periods = <span id="periods"></span></div>
 </header>
@@ -122,7 +122,7 @@ periods = <span id="periods"></span></div>
 <section>
   <h2><span class="n">01</span>Summary statistics</h2>
   <div class="tw"><table id="stats"></table></div>
-  <p class="note">Strategy is the saved core_multiasset book. Baseline is the same book, with the same portfolio settings, and the class priors only (no trend or VRP). Equal weight holds the 17 ETFs equally, rebalanced monthly. CAGR is compounded; Sharpe uses the arithmetic mean of daily returns × 252.</p>
+  <p class="note">Strategy is the saved core_multiasset book. Baseline is the same book, with the same portfolio settings, and the class priors only (no trend or VRP). Equal weight holds the 17 ETFs equally, rebalanced monthly. CAGR is compounded; Sharpe and Sortino use the arithmetic mean of daily returns over the T-bill (^IRX) × 252, so a book holding or borrowing more cash is not flattered by the bill rate.</p>
 </section>
 
 <section>
@@ -143,7 +143,7 @@ periods = <span id="periods"></span></div>
   <h2><span class="n">04</span>Rolling risk and return</h2>
   <div class="legend" id="lg-roll"></div>
   <div class="grid2">
-    <div><h3>Rolling 1-year Sharpe</h3><div class="chart"><canvas id="c-rs"></canvas></div></div>
+    <div><h3>Rolling 1-year Sharpe (over T-bills)</h3><div class="chart"><canvas id="c-rs"></canvas></div></div>
     <div><h3>Rolling 3-month volatility (annualized)</h3><div class="chart"><canvas id="c-rv"></canvas></div></div>
     <div><h3>Rolling 1-year correlation with QQQ</h3><div class="chart"><canvas id="c-rc"></canvas></div></div>
     <div><h3>Rolling 1-year excess Sharpe vs baseline (tracking)</h3><div class="chart"><canvas id="c-ri"></canvas></div></div>
@@ -229,7 +229,7 @@ periods = <span id="periods"></span></div>
     <li>The class Sharpe priors are judgment calls. The book holds roughly a third in Treasuries, which helped from 2008 to 2020 and hurt in 2022.</li>
     <li>Risk aversion 2 is a portfolio-level setting. It runs at about 10% vol with today's alphas, but a fixed risk aversion lets vol drift: 9.2% in training, 10.3% in the test window, inside the 8–12% band. Adding alphas will raise it further.</li>
     <li>Reaching 10% means lowering risk aversion from 3 to 1.5, which concentrates the book. In the earlier EMA-200-only book from May 2008, the diversified λ = 3 version had a Sharpe of 1.13 at 6.7% vol, against 0.99 at λ = 1.5.</li>
-    <li>Borrowing is charged at T-bill + 0.5%, which is close to futures financing. A retail margin loan often costs 1 to 1.5% over T-bills, which would take about 0.3% a year off the return.</li>
+    <li>Borrowing is charged at T-bill + 1%, a blend of IBKR Pro's margin tiers at about $0.8M borrowed (benchmark + 1.5% to $100k, + 1% to $1M, + 0.75% above). Futures financing would be closer to T-bill + 0.5%; IBKR Lite or other brokers cost more.</li>
     <li>Leverage and margin (Reg T estimate): at the usual 1.3× gross a margin call would need the long book to fall about 70%; on the most levered month-end days (up to about 2.2× with the overlays) about 28%, against a worst 5-day loss of −8.7% in the backtest. The real limit is Reg T's 2× initial margin, which month-end overlay days would cross: the daily job shrinks the overlays to stay under 1.95× (it binds on about 2% of days and costs about 0.003 Sharpe; the backtest does not apply it). Replaying the October 2008 crash week on today's concentrated book loses about 22% at once — a drawdown risk, not a forced-sale one.</li>
     <li>Trades are charged an estimated 1 bp (QQQ, GLD, IEF, TLT), 2 bp (sector SPDRs, EFA, EEM) or 5 bp (DBC, UUP) one way, with no market-impact model; check against real fills. The optimizer separately uses a much larger 5 bp × 48 penalty as a no-trade band: trading closer to the daily target lowered Sharpe at every looser setting tested. T-bill yield comes from ^IRX.</li>
   </ul>
@@ -271,16 +271,20 @@ function monthly(r) {
   r.forEach((x, i) => { const k = dates[i].slice(0, 7); out.set(k, (out.get(k) ?? 1) * (1 + x)); });
   return [...out].map(([k, v]) => [k, v - 1]);
 }
-function stats(r, a = 0, b = N) {
+// Sharpe and Sortino are on returns over the T-bill (rf, aligned with r); vol and skew on returns.
+function stats(r, a = 0, b = N, rf = null) {
   const s = r.slice(a, b), n = s.length;
   const m = s.reduce((p, x) => p + x, 0) / n;
   const sd = Math.sqrt(s.reduce((p, x) => p + (x - m) ** 2, 0) / (n - 1));
-  const dn = Math.sqrt(s.reduce((p, x) => p + Math.min(x, 0) ** 2, 0) / n);
+  const e = rf ? s.map((x, i) => x - rf[a + i]) : s;
+  const me = e.reduce((p, x) => p + x, 0) / n;
+  const sde = Math.sqrt(e.reduce((p, x) => p + (x - me) ** 2, 0) / (n - 1));
+  const dn = Math.sqrt(e.reduce((p, x) => p + Math.min(x, 0) ** 2, 0) / n);
   let v = 1, pk = 1, dd = 0;
   for (const x of s) { v *= 1 + x; pk = Math.max(pk, v); dd = Math.min(dd, v / pk - 1); }
   const cagr = v ** (Y / n) - 1;
   const sk = s.reduce((p, x) => p + ((x - m) / sd) ** 3, 0) / n;
-  return { cagr, vol: sd * Math.sqrt(Y), sharpe: m / sd * Math.sqrt(Y), sortino: m / dn * Math.sqrt(Y), dd, calmar: cagr / -dd, skew: sk, total: v - 1 };
+  return { cagr, vol: sd * Math.sqrt(Y), sharpe: me / sde * Math.sqrt(Y), sortino: me / dn * Math.sqrt(Y), dd, calmar: cagr / -dd, skew: sk, total: v - 1 };
 }
 function corr(a, b) {
   const n = a.length, ma = a.reduce((p, x) => p + x, 0) / n, mb = b.reduce((p, x) => p + x, 0) / n;
@@ -307,8 +311,8 @@ function rollCorr(a, b, w) {
   return out;
 }
 
-const R = D.rets, NAV = Object.fromEntries(Object.entries(R).map(([k, v]) => [k, nav(v)]));
-const ST = Object.fromEntries(SER.map(s => [s.k, { full: stats(R[s.k]), ...Object.fromEntries(PER.map(p => [p.k, stats(R[s.k], p.a, p.b + 1)])) }]));
+const R = D.rets, RF = D.rf, XR = Object.fromEntries(Object.entries(D.rets).map(([k, v]) => [k, v.map((x, i) => x - RF[i])])), NAV = Object.fromEntries(Object.entries(R).map(([k, v]) => [k, nav(v)]));
+const ST = Object.fromEntries(SER.map(s => [s.k, { full: stats(R[s.k], 0, N, RF), ...Object.fromEntries(PER.map(p => [p.k, stats(R[s.k], p.a, p.b + 1, RF)])) }]));
 const MON = Object.fromEntries(SER.map(s => [s.k, monthly(R[s.k])]));
 const yrsTO = Object.values(D.turnover_year), avgTO = yrsTO.reduce((p, x) => p + x, 0) / (N / Y);
 const avgTD = Object.values(D.trade_days_year).reduce((p, x) => p + x, 0) / (N / Y);
@@ -382,12 +386,12 @@ function byYear(r) {
   r.forEach((x, i) => { const y = +dates[i].slice(0, 4); (o[y] ??= []).push(x); });
   return o;
 }
-const YR = Object.fromEntries(SER.map(s => [s.k, byYear(R[s.k])]));
+const YR = Object.fromEntries(SER.map(s => [s.k, byYear(R[s.k])])), RFY = byYear(RF);
 {
   let h = '<thead><tr><th>Year</th>' + SER.map(s => `<th>${s.name.split(' (')[0]}</th>`).join('') + '<th>Strategy − baseline</th><th>Strategy vol</th><th>Strategy Sharpe</th><th>Strategy max DD</th><th>Turnover</th></tr></thead><tbody>';
   for (const y of YEARS) {
     const tot = k => YR[k][y].reduce((p, x) => p * (1 + x), 1) - 1;
-    const st = stats(YR.strategy[y], 0, YR.strategy[y].length);
+    const st = stats(YR.strategy[y], 0, YR.strategy[y].length, RFY[y]);
     const partial = (y === YEARS[0] || y === YEARS[YEARS.length - 1]) ? ' *' : '';
     const diff = tot('strategy') - tot('baseline');
     h += `<tr><td>${y}${partial}</td>` + SER.map(s => { const t = tot(s.k); return `<td class="${sgn(t)}">${pct(t)}</td>`; }).join('') +
@@ -434,7 +438,7 @@ document.getElementById('costnote').textContent = `Estimated cost drag: ${pct(to
 const ROLL = (() => {
   const diff = R.strategy.map((x, i) => x - R.baseline[i]);
   return {
-    rs: Object.fromEntries(SER.map(s => [s.k, rolling(R[s.k], Y, (m, sd) => m / sd * Math.sqrt(Y))])),
+    rs: Object.fromEntries(SER.map(s => [s.k, rolling(XR[s.k], Y, (m, sd) => m / sd * Math.sqrt(Y))])),
     rv: Object.fromEntries(SER.map(s => [s.k, rolling(R[s.k], 63, (m, sd) => sd * Math.sqrt(Y))])),
     rc: { strategy: rollCorr(R.strategy, R.qqq, Y), baseline: rollCorr(R.baseline, R.qqq, Y), equal: rollCorr(R.equal, R.qqq, Y) },
     ri: { strategy: rolling(diff, Y, (m, sd) => sd > 0 ? m / sd * Math.sqrt(Y) : null) },
@@ -691,7 +695,7 @@ sigControls();
 function renderWinStats() {
   const cols = [['CAGR', 'cagr', pct], ['Total', 'total', pct], ['Volatility', 'vol', pct], ['Sharpe', 'sharpe', num], ['Max drawdown', 'dd', pct], ['Calmar', 'calmar', num]];
   let h = '<thead><tr><th>Chart period</th>' + cols.map(c => `<th>${c[0]}</th>`).join('') + '</tr></thead><tbody>';
-  for (const s of SER) { const st = stats(R[s.k], W.a, W.b + 1); h += `<tr${s.k === 'strategy' ? ' class="hl"' : ''}><td>${s.name}</td>` + cols.map(([, k, f]) => `<td class="${k === 'total' || k === 'cagr' ? sgn(st[k]) : ''}">${f(st[k])}</td>`).join('') + '</tr>'; }
+  for (const s of SER) { const st = stats(R[s.k], W.a, W.b + 1, RF); h += `<tr${s.k === 'strategy' ? ' class="hl"' : ''}><td>${s.name}</td>` + cols.map(([, k, f]) => `<td class="${k === 'total' || k === 'cagr' ? sgn(st[k]) : ''}">${f(st[k])}</td>`).join('') + '</tr>'; }
   document.getElementById('winstats').innerHTML = h + '</tbody>';
 }
 const MIN_SPAN = 5;  // short enough for a young production period

@@ -23,9 +23,17 @@ def annualized_vol(returns: pd.Series, periods: int = TRADING_DAYS) -> float:
     return float(returns.std(ddof=1) * np.sqrt(periods))
 
 
-def sharpe_ratio(returns: pd.Series, rf: float = 0.0, periods: int = TRADING_DAYS) -> float:
-    """Annualized Sharpe ratio; ``rf`` is the per-period risk-free rate."""
+def sharpe_ratio(returns: pd.Series, rf: float | pd.Series = 0.0,
+                 periods: int = TRADING_DAYS) -> float:
+    """Annualized Sharpe ratio over ``rf``, the per-period risk-free return.
+
+    ``rf`` is a constant or a series (e.g. the T-bill sleeve's daily return), aligned on
+    ``returns``' dates. The default 0 gives return over vol, the convention before
+    2026-12-18; reports now measure over the T-bill.
+    """
     returns = returns.dropna()
+    if isinstance(rf, pd.Series):
+        rf = rf.reindex(returns.index).fillna(0.0)
     excess = returns - rf
     sd = excess.std(ddof=1)
     if not np.isfinite(sd) or sd < 1e-12:  # constant series -> Sharpe undefined

@@ -23,6 +23,17 @@ class TestMetrics:
         assert np.isclose(sr, expected)
         assert sr > 0
 
+    def test_sharpe_over_series_rf_aligns_on_dates(self):
+        idx = pd.bdate_range("2024-01-01", periods=500)
+        rng = np.random.default_rng(1)
+        r = pd.Series(rng.normal(0.0004, 0.01, 500), index=idx)
+        rf = pd.Series(0.0002, index=idx[::-1])  # same dates, other order
+        e = r - 0.0002
+        assert np.isclose(sharpe_ratio(r, rf), e.mean() / e.std(ddof=1) * np.sqrt(252))
+        # a book that holds cash is not flattered by the bill rate
+        cash = pd.Series(0.0002 + 1e-5 * np.tile([1, -1], 250), index=idx)
+        assert np.isclose(sharpe_ratio(cash, rf), 0.0) and sharpe_ratio(cash) > 100
+
     def test_annualized_vol_scales_with_sqrt_periods(self):
         r = pd.Series([0.01, -0.01, 0.02, -0.02, 0.0])
         assert np.isclose(annualized_vol(r, periods=252), r.std(ddof=1) * np.sqrt(252))
