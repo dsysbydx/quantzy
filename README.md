@@ -86,6 +86,7 @@ Outside the package:
 |------------------|------------|
 | `research/`      | Records of past studies, with an [index of results](research/README.md). Not maintained against the current code. |
 | `tools/tearsheet/` | `export.py` builds the `core_multiasset` backtest tear-sheet (one HTML page). |
+| `tools/refresh/` | `report.py` refreshes prices and reports recent performance and positioning (`/refresh`). |
 | `tests/`         | Synthetic data, no network. |
 
 ## Quick start
@@ -100,7 +101,13 @@ uv run python -m quantzy.jobs.daily --nav 3000000 --holdings positions.csv --out
 
 # the backtest tear-sheet for the saved strategy
 uv run python tools/tearsheet/export.py      # -> .cache/tearsheet/core_multiasset.html
+
+# refresh prices, rebuild the tear-sheet and report recent performance and positioning
+uv run python tools/refresh/report.py        # -> .cache/refresh/<data-through>.md
 ```
+
+In Claude Code, `/refresh` runs that report and adds commentary: what drove P&L, what the book
+loaded up on and cut, and the signals behind the moves (`.claude/skills/refresh/SKILL.md`).
 
 ### Sharing the tear-sheet
 
