@@ -32,7 +32,7 @@ long-only assets and trend breadth have not. Numbers are stable ids, not ranks.
 | 1 | 1 | Futures hybrid, step 2 | Cost, not alpha: ~50 bp/yr, ~+0.05 Sharpe, high odds. Blocked on the data choice (IBKR ~2y, or Databento 15y+). Also unlocks sizing the month-end overlays on margin. |
 | — | 14 | ~~FX month-end hedge rebalancing~~ (closed: wrong sign at daily closes) | New flow, the pension overlay's family: foreign holders reset dollar hedges at the month-end fix, sized by the month's US vs foreign equity move (Melvin and Prins 2015); free data. Must add beyond pension. |
 | 3 | 13 | Forced-flow effects (auctions, reconstitution) | New. The only mechanism type that has paid lately; free daily data; one study each. |
-| 4 | 11 | Forward valuation tilt | Different information (analysts' expectations, not price). Waiting on the user's daily sector forward-EPS data (annual Damodaran judged too coarse, 2026-11-03); the tech prior nudge and XLC wait on it too. Modest prior: price-based value failed and sector priors are sensitive. |
+| 4 | 11 | Forward valuation tilt, widened to a growth-aware return model for every equity market, countries included (2026-12-16) | Different information (analysts' expectations, not price). Waiting on the user's daily sector forward-EPS data (annual Damodaran judged too coarse, 2026-11-03); the tech prior nudge and XLC wait on it too. Modest prior: price-based value failed and sector priors are sensitive. Step 0 (return split into yield, EPS growth, re-rating, FX) decides whether to build it. |
 | — | 15 | ~~Options-expiration week~~ (closed: decayed) | Dealer gamma hedging around the third Friday; free daily data, untested here. Medium. |
 | 6 | 7 | Commodity carry, long/short | A different, well-documented premium, independent of the book. Needs futures curves: buy with #1's data. |
 | 7 | 16 | Commodity index roll ("Goldman roll") | Index funds roll on business days 5-9 each month; front-run the calendar spread (Mou 2011). Needs front and second-month futures: buy with #1 / #7's data. |
@@ -140,6 +140,59 @@ long-only assets and trend breadth have not. Numbers are stable ids, not ranks.
   drawdown) and adding XLC (2018; 0.85 correlated with QQQ, ~82% explained by the 17 ETFs).
   The user wants tech's edge encoded from fundamentals, not a hand nudge: neither is adopted
   before this data is tested.
+- **Widened 2026-12-16: a growth-aware return model for every equity market, countries
+  included** (the user's idea, after the Nov-Dec 2026 drawdown).
+  - **Why:** fixed class priors rate every equity market equally attractive at all times, so
+    only vol, correlation and trend separate them; the book ends up in whatever led and looks
+    diversified (US sectors). Since 2022 that has meant 84% of the book's risk in US sectors,
+    43% in energy (XLE + DBC), effective N 4.8, beta 0.57 against 0.29 in 2008-21, and
+    equities above 100% of NAV on 14% of days (none before 2022). A return model that says
+    when another market is priced to return more is the way to hold more of them.
+  - **Why the earlier value tests are not the answer:** they had no growth in them.
+    `research_valuation_priors` used dividend yield plus a *fixed* growth (5.5% US, 4.5%
+    elsewhere); `research_value` used CAPE for the US and minus the 5-year relative price for
+    EFA / EEM. Equal growth everywhere makes "cheap" mean "higher return" by construction:
+    the value trap (EFA / EEM yields rose as they kept lagging). The user's diagnosis: cheap
+    markets are often cheap because the market expects slow growth.
+  - **Pitfalls in adding growth:** GDP growth is not per-share growth (dilution ~2%/yr,
+    Bernstein-Arnott 2003; more in EM, e.g. China); analysts' long-term growth is optimistic
+    and its top end underperforms (La Porta 1996; Bordalo, Gennaioli, La Porta, Shleifer
+    2019); with consensus growth the IRR is the market's implied cost of capital, which pays
+    only if premium differences persist (Lee, Ng, Swaminathan 2009; Li, Ng, Swaminathan
+    2013: to verify on our data).
+  - **Step 0, the return split (cheap, decides whether to build):** split each index's USD
+    return since 2008 (S&P 500 sectors, Nasdaq-100, MSCI EAFE, MSCI EM, ~20 MSCI countries)
+    into dividend yield, per-share EPS growth, re-rating (P/E change) and currency. If EM's
+    and EAFE's lag is mostly EPS growth, a growth-aware model could have seen it: build it.
+    If it is mostly de-rating or the dollar, no growth model would have: diversifying is then
+    insurance against a US lost decade, not alpha, and is judged as such (like the VIX hedge).
+  - **Model draft (fixed after step 0, before any book test):** per market, monthly,
+    1. *Level:* implied return = forward earnings yield x payout + sustainable per-share
+       growth, fading to long-run nominal growth over ~10 years, plus an FX term (real-rate
+       gap / PPP) for non-US, minus the T-bill: a Sharpe view over long-run vol.
+    2. *Growth from fundamentals:* ROE x (1 - payout) - net share issuance, not GDP and not
+       analysts' LTG (LTG only as a variant, capped).
+    3. *Change in expectations:* forward-EPS revisions (direction and breadth, 1-3 months);
+       downgrades are what a value trap looks like. Price trend stays as the second guard
+       (value and momentum, Asness, Moskowitz, Pedersen 2013).
+    Blended with the 0.30 class prior at 25-50% (random prior errors of 0.10 cost a median
+    -0.21, `research_prior_sensitivity`), capped about +/-0.10, through `CarrySharpePrior`'s
+    carry panel. Countries in regional blocks with group caps (`research_broad_universe`:
+    equal priors turned 11 EM ETFs into a 21-34% bet).
+  - **Bar, fixed in advance (2008-26 is one US-led regime, so it cannot be the only judge):**
+    (a) cross-country IC of the implied return on the next 1-5 years' USD excess returns,
+    20+ markets, as far back as the data go; (b) book Sharpe on 2008-26 within -0.05 of the
+    saved book, both halves; (c) better on proxy history (2000-02, 2003-07 when ex-US led),
+    with a lower equity and US risk share and a higher effective N.
+  - **Caveat:** this diversifies regime risk (a US lost decade), not crash risk: country
+    equities are 0.7-0.9 correlated with the US in selloffs. The missing hedge for stocks
+    and bonds falling together is a separate question.
+  - **Data (extends the user's request above):** point in time, monthly or better, from the
+    1990s (2008 at minimum): forward and trailing EPS, dividend yield or payout, ROE, share
+    count or net issuance, and forward-EPS revisions (or the estimate history to build them),
+    for the 12 ETFs' indexes plus ~20-40 MSCI country indices, in USD and local currency.
+    Candidates: MSCI, Datastream / Refinitiv, I/B/E/S (paid); Yardeni's MSCI forward P/E
+    PDFs and Damodaran's annual country files (free, coarse); Siblis / Barclays country CAPE.
 
 ### 7. Commodity carry (futures-curve basis), long/short
 - **Why:** strong evidence (Gorton-Rouwenhorst; Koijen et al. 2018) and independent of the
