@@ -112,7 +112,7 @@ loaded up on and cut, and the signals behind the moves (`.claude/skills/refresh/
 ### Sharing the tear-sheet
 
 The page's History toggle switches between the run on the ETFs' own prices (from 2008-09)
-and the run with proxy history from 1995 (`quantzy/strategies/core_proxies.py`): full, since
+and the run with proxy history from 1997 (`quantzy/strategies/core_proxies.py`): full, since
 2000, and before 2008-09.
 
 The HTML file is for local viewing. The shared copy is a Claude Artifact:

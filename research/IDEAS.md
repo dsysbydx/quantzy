@@ -31,7 +31,7 @@ long-only assets and trend breadth have not. Numbers are stable ids, not ranks.
 | — | 21 | ~~Fast sleeves~~ (failed; momentum's IC an artifact: screen on payoff-weighted IC) |
 | 1 | 1 | Futures hybrid, step 2 | Cost, not alpha: ~50 bp/yr, ~+0.05 Sharpe, high odds. Blocked on the data choice (IBKR ~2y, or Databento 15y+). Also unlocks sizing the month-end overlays on margin. |
 | — | 14 | ~~FX month-end hedge rebalancing~~ (closed: wrong sign at daily closes) | New flow, the pension overlay's family: foreign holders reset dollar hedges at the month-end fix, sized by the month's US vs foreign equity move (Melvin and Prins 2015); free data. Must add beyond pension. |
-| 3 | 13 | Forced-flow effects (auctions, reconstitution) | New. The only mechanism type that has paid lately; free daily data; one study each. |
+| — | 13 | ~~Forced-flow effects~~ (closed 2026-12-20: auctions 10y/30y adopted; other tenors, Russell reconstitution and vol-control deleveraging failed) | |
 | 4 | 11 | Forward valuation tilt, widened to a growth-aware return model for every equity market, countries included (2026-12-16) | Different information (analysts' expectations, not price). Waiting on the user's daily sector forward-EPS data (annual Damodaran judged too coarse, 2026-11-03); the tech prior nudge and XLC wait on it too. Modest prior: price-based value failed and sector priors are sensitive. Step 0 (return split into yield, EPS growth, re-rating, FX) decides whether to build it. |
 | — | 15 | ~~Options-expiration week~~ (closed: decayed) | Dealer gamma hedging around the third Friday; free daily data, untested here. Medium. |
 | 6 | 7 | Commodity carry, long/short | A different, well-documented premium, independent of the book. Needs futures curves: buy with #1's data. |
@@ -74,8 +74,10 @@ long-only assets and trend breadth have not. Numbers are stable ids, not ranks.
 - **Other tenors tested 2026-11-03** (`research_auction_more.py`): fails. The 2-, 5-, 7- and
   20-year auctions show no concession in test (candidate t -0.11, book +0.003), so the 10- /
   30-year effect is not a general supply effect: specific to those auctions, or noise.
-- **Still open:** Russell reconstitution (IWM, last Friday of June): ~25 events since 2000,
-  low power.
+- **Closed 2026-12-20** (`research_forced_flows.py`): Russell reconstitution (26 June
+  events) shows nothing since 2013 (reconstitution-day IWM - SPY t 1.8 in 2000-12, -0.2
+  after); vol-control deleveraging flow does not predict the S&P's next day (t 0.8 since
+  2008, placebo 1957-92 as large) and the overlay lowers the book (1.205 vs 1.217).
 
 ### 14. FX month-end hedge rebalancing -- closed 2026-11-01
 - `research_fx_hedge_rebalance.py`: fails. At daily closes the dollar *strengthened* into

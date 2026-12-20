@@ -1,12 +1,12 @@
-"""Core multi-asset book: 17 ETFs, class Sharpe priors, slow-trend and VRP tilts.
+"""Core multi-asset book: 20 ETFs, class Sharpe priors, slow-trend and VRP tilts.
 
 What it is
-    Long-only mean-variance on 17 liquid ETFs and a T-bill sleeve, rebalanced daily, up to
+    Long-only mean-variance on 20 liquid ETFs and a T-bill sleeve, rebalanced daily, up to
     1.3x gross. ``mu_i = vol_i * (SR_class + 0.05 * trend_i + 0.037 * ewmac_i + 0.091 *
     vrp)``: a judgment-set Sharpe prior per asset class (for IEF and TLT, half way to the
     term spread over long-run vol); two slow trend scores in Sharpe units,
     price against its 200-day EMA and the 64/256 EMA crossover, splitting one trend budget;
-    and, on the 12 equity ETFs only, the variance risk premium (VIX^2 minus SPY's realized
+    and, on the 15 equity ETFs only, the variance risk premium (VIX^2 minus SPY's realized
     variance, a 5-year z-score), one market-wide number.
 
 Evidence (``research/research_trend_*.py``)
@@ -112,6 +112,14 @@ Snapshot (2008-09-10 .. 2026-10-16, trades charged 1-5 bp by ETF, borrow at T-bi
     risk aversion 1.5 / 2 / 3 / 4 gives 1.18 / 1.23 / 1.27 / 1.31 (as recorded 1.31 / 1.37 /
     1.44 / 1.52), flat since 2022 (0.66 / 0.67 / 0.63 / 0.70), and 2 against 1.5 at matched
     vol is +0.41% a year, t 1.2. Risk aversion 2 stands, for its vol and drawdown.
+    EFA (developed ex-US) split into Europe (IEV), Japan (EWJ), Pacific ex-Japan (EPP) and
+    Canada (EWC, new), at the equity prior (2026-12-20, ``research_regional_split``; data to
+    2026-12-18). Equal per-asset priors favour narrow assets, so one broad EFA lost to nine
+    US sectors and was held on 2% of days. A structural correction, judged on doing no harm
+    and being held: Sharpe over T-bills 1.212 (train 1.372 / test 1.210) against 1.217, max
+    drawdown -15.1%, paired blocks t -0.26; the four average 6.9% of NAV (Japan 9-16% in
+    2013-18), non-US 12% of equity against 4%. Sharpe figures above this paragraph are for
+    the 17 ETFs with EFA.
 """
 
 from __future__ import annotations
@@ -138,7 +146,8 @@ NAME = "core_multiasset"
 CASH = "TBILL"
 CLASSES = {
     "US sectors": ["XLB", "XLE", "XLF", "XLI", "XLK", "XLP", "XLU", "XLV", "XLY"],
-    "equity index": ["QQQ", "EFA", "EEM"],
+    # Developed ex-US is cut by region as the US is by sector (``research_regional_split``).
+    "equity index": ["QQQ", "EEM", "IEV", "EWJ", "EPP", "EWC"],
     "Treasuries": ["IEF", "TLT"],
     "gold & commodities": ["GLD", "DBC"],
     "US dollar": ["UUP"],
@@ -195,8 +204,9 @@ EWM_TOL = 0.05
 
 #: One-way cost charged per trade (commission plus half-spread, IBKR-like), in bp. An estimate
 #: to check against real fills. The T-bill sleeve is not traded, so it is free.
-EXECUTION_COST_BPS = {**{t: 2.0 for t in [*CLASSES["US sectors"], "EFA", "EEM"]},
-                      **{t: 1.0 for t in ("QQQ", "GLD", "IEF", "TLT")}, "DBC": 5.0, "UUP": 5.0}
+EXECUTION_COST_BPS = {**{t: 2.0 for t in [*CLASSES["US sectors"], "EEM", "EWJ", "EWC"]},
+                      **{t: 1.0 for t in ("QQQ", "GLD", "IEF", "TLT")}, "IEV": 3.0, "EPP": 3.0,
+                      "DBC": 5.0, "UUP": 5.0}
 
 PORTFOLIO = PortfolioConfig(
     risk_aversion=2.0,  # ~10% vol with these alphas; watch the 8-12% band as alphas change
@@ -254,7 +264,7 @@ def etf_trading_days(raw: pd.DataFrame, tickers: list[str]) -> pd.DataFrame:
 
 
 def load(start: str = START, reader: DataReader | None = None) -> DataBundle:
-    """Prices for the 17 ETFs plus a T-bill sleeve compounded from the ^IRX yield; the VIX and
+    """Prices for the 20 ETFs plus a T-bill sleeve compounded from the ^IRX yield; the VIX and
     SPY closes the variance risk premium reads (panels, the same in every column); and a
     ``carry`` panel, long Treasury yield minus the 3-month bill for IEF and TLT; and a
     ``dollar_value`` panel for UUP.

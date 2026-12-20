@@ -8,7 +8,7 @@ page's charts, tables, period selector and signal heatmap). The page text descri
 ``core_multiasset`` by hand: update it when the strategy changes.
 
 Each is run twice: on the ETFs' own prices (from 2008-09) and on the same ETFs extended back
-with proxies (``quantzy.strategies.core_proxies``, from 1995-10). The page's history toggle
+with proxies (``quantzy.strategies.core_proxies``, from 1997-09). The page's history toggle
 switches between :data:`VIEWS`, each a slice of one of the two runs.
 
 To share it, publish the output file as a Claude Artifact to the existing URL,
@@ -53,7 +53,7 @@ VIEWS = [
      "Train, test and production on the ETFs' own prices, from when the youngest (UUP, "
      "2007-03) has warmed up."),
     ("full", "Full, with proxies", "proxy", None, None,
-     "Adds the history period, 1995-10 to 2008-09: each ETF extended back before it listed "
+     "Adds the history period, 1997-09 to 2008-09: each ETF extended back before it listed "
      "with an index fund, index or futures proxy (table in section 12). A sanity check, not a "
      "period the settings are chosen or judged on."),
     ("since2000", "Since 2000", "proxy", "2000-01-01", None,
