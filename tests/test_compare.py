@@ -8,7 +8,7 @@ import pytest
 
 from quantzy.backtest import WalkForwardBacktester
 from quantzy.metrics import max_drawdown, sharpe_ratio
-from quantzy.research import compare, summarize, yearly
+from quantzy.research import compare, fold_sharpe, paired_blocks, summarize, yearly
 from quantzy.signals import Momentum
 
 
@@ -85,3 +85,56 @@ class TestYearly:
         assert out.loc[year, ("return", "slow")] == pytest.approx((1 + r).prod() - 1)
         assert out.loc[year, ("sharpe", "slow")] == pytest.approx(sharpe_ratio(r))
         assert out.loc[year, ("max_dd", "slow")] == pytest.approx(max_drawdown(r))
+
+
+class TestFoldSharpe:
+    def test_folds_are_interleaved_blocks(self):
+        """Blocks of 3 days alternate folds; each fold's Sharpe is over its own days only."""
+        idx = pd.bdate_range("2020-01-01", periods=60)
+        x = np.tile([0.01, 0.012, 0.008, -0.01, -0.012, -0.008], 10)
+        r = pd.Series(x, idx)
+        out = fold_sharpe(r, chunk=3)
+        assert out[0] > 0 > out[1]
+        fold0 = r[(np.arange(60) // 3) % 2 == 0]
+        assert out[0] == pytest.approx(sharpe_ratio(fold0))
+
+    def test_rf_series_is_deducted(self):
+        idx = pd.bdate_range("2020-01-01", periods=94)
+        rng = np.random.default_rng(0)
+        r = pd.Series(0.001 + rng.normal(0, 0.01, 94), idx)
+        rf = pd.Series(0.001, idx)
+        assert (fold_sharpe(r, rf) < fold_sharpe(r)).all()
+
+
+class TestPairedBlocks:
+    @pytest.fixture
+    def base(self):
+        idx = pd.bdate_range("2015-01-01", periods=47 * 20)
+        return pd.Series(np.random.default_rng(1).normal(0.0004, 0.01, len(idx)), idx)
+
+    def test_broad_gain_wins_most_blocks(self, base):
+        noise = np.random.default_rng(2).normal(0, 0.0005, len(base))
+        out = paired_blocks(base + 0.0002 + noise, base, vol_match=False)
+        assert out["ann_diff"] == pytest.approx(0.0002 * 252, rel=0.2)
+        assert out["win_share"] > 0.9 and out["t"] > 5
+        assert out["ann_diff_ex_best_block"] > 0
+
+    def test_one_event_gain_vanishes_without_its_block(self, base):
+        v = base.copy()
+        v.iloc[300] += 0.05  # a single lucky day
+        out = paired_blocks(v, base, vol_match=False)
+        assert out["ann_diff"] > 0.01
+        assert out["ann_diff_ex_best_block"] == pytest.approx(0.0, abs=1e-12)
+        assert out["win_share"] == 1.0 and out["n_blocks"] == 20  # only one block differs
+        assert np.isnan(out["t_ex_best_block"])
+
+    def test_vol_match_does_not_reward_leverage(self, base):
+        """Twice the base has twice its excess return but the same Sharpe: no gain matched."""
+        out = paired_blocks(2 * base, base)
+        assert out["ann_diff"] == pytest.approx(0.0, abs=1e-12)
+        raw = paired_blocks(2 * base, base, vol_match=False)["ann_diff"]
+        assert raw == pytest.approx(base.mean() * 252)  # unmatched: the extra excess return
+
+    def test_identical_runs(self, base):
+        out = paired_blocks(base, base)
+        assert out["ann_diff"] == 0.0 and np.isnan(out["win_share"])

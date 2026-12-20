@@ -143,3 +143,74 @@ def compare(
         {"full": table(slice(None)), "train": table(before), "test": table(slice(split, None))},
         axis=1,
     )
+
+
+def fold_sharpe(returns: pd.Series, rf: float | pd.Series = 0.0, *, chunk: int = 47,
+                n_folds: int = 2) -> pd.Series:
+    """Sharpe ratio in each interleaved fold: blocks of ``chunk`` days dealt to folds in turn.
+
+    The robustness half of the evaluation. A chronological split asks whether an edge
+    survives a new regime (and shows decay); interleaved folds give every fold every regime,
+    so a result cannot rest on one event (2008, 2020, 2022) landing in one half. Both are
+    reported. A prime ``chunk`` keeps blocks from lining up with month-ends, auction cycles
+    or quarters, which the overlays trade. Judge the folds of two runs over the same dates:
+    folds are dealt from the first row of ``returns``.
+
+    Returns:
+        Sharpe over ``rf`` per fold, indexed ``0 .. n_folds - 1``.
+    """
+    from quantzy.research.ic import chunk_folds
+
+    r = returns.dropna()
+    folds = chunk_folds(r.index, chunk, n_folds)
+    return pd.Series({f: sharpe_ratio(r[folds == f], rf) for f in range(n_folds)}, name="sharpe")
+
+
+def paired_blocks(variant: pd.Series, base: pd.Series, rf: float | pd.Series = 0.0, *,
+                  chunk: int = 47, vol_match: bool = True) -> dict[str, float]:
+    """Is a variant's gain over a base broad, or one event? Block statistics of the difference.
+
+    The daily difference of excess returns (variant minus base, over their common dates) is
+    cut into consecutive blocks of ``chunk`` days, ~independent at a prime length well past
+    the book's autocorrelation. With ``vol_match`` the variant's excess return is first scaled
+    to the base's full-window vol, so the difference measures Sharpe, not size: a variant
+    that only de-risks is not penalized for earning less. (The scale uses the whole window's
+    vol, a comparison convention, not a tradable rule.)
+
+    Returns:
+        ``ann_diff``: annualized mean difference (Sharpe gain x base vol when vol-matched);
+        ``t``: t-stat of the block sums; ``win_share``: share of blocks the variant wins,
+        among blocks that differ (``n_blocks`` counts all); ``ann_diff_ex_best_block`` and
+        ``t_ex_best_block``: the same without the single best block; ``best_year`` and
+        ``ann_diff_ex_best_year``: without the calendar year that contributed most.
+    """
+    common = variant.dropna().index.intersection(base.dropna().index)
+    v, b = variant.loc[common], base.loc[common]
+    rf_s = rf.reindex(common).fillna(0.0) if isinstance(rf, pd.Series) else pd.Series(rf, common)
+    ev, eb = v - rf_s, b - rf_s
+    if vol_match and ev.std() > 0:
+        ev = ev * (eb.std() / ev.std())
+    d = ev - eb
+    blocks = d.groupby(np.arange(len(d)) // chunk).sum()
+
+    def t_of(x: pd.Series) -> float:
+        if len(x) < 2 or not x.std() > 0:
+            return float("nan")
+        return float(x.mean() / (x.std(ddof=1) / np.sqrt(len(x))))
+
+    differ = blocks[blocks.abs() > 1e-12]
+    best = blocks.idxmax()
+    ex_best = d[(np.arange(len(d)) // chunk) != best]
+    by_year = d.groupby(d.index.year).sum()
+    best_year = int(by_year.idxmax())
+    ex_year = d[d.index.year != best_year]
+    return {
+        "ann_diff": float(d.mean() * TRADING_DAYS),
+        "t": t_of(blocks),
+        "win_share": float((differ > 0).mean()) if len(differ) else float("nan"),
+        "n_blocks": float(len(blocks)),
+        "ann_diff_ex_best_block": float(ex_best.mean() * TRADING_DAYS),
+        "t_ex_best_block": t_of(blocks.drop(best)),
+        "best_year": float(best_year),
+        "ann_diff_ex_best_year": float(ex_year.mean() * TRADING_DAYS),
+    }

@@ -40,7 +40,8 @@ long-only assets and trend breadth have not. Numbers are stable ids, not ranks.
 | 9 | 5 | Relative momentum, long/short | Weaker now: trend's breadth paid ~0 since 2017 (#12) and relative momentum failed inside the book. |
 | 10 | 12 | Breadth trend sleeve, step 2 (futures) | Step 1 failed (Sharpe 0.13, ~0 since 2017). Only alongside #1 and #7 on the same data. |
 | 11 | 9 | Tail hedge on real options | Insurance, not alpha; paid options data. |
-| 12 | 10 | Low-beta vs high-beta sectors | Low: overlaps the book's risk weighting. |
+| 12 | 10 | Low-beta vs high-beta sectors | Low: overlaps the book's risk weighting; the book already loads on BAB (+0.10 train, +0.16 since 2022, `research_factor_exposure`). |
+| — | 24 | Quality (QMJ) sleeve, parked 2026-12-20 | Passes on paper and is the one candidate robust in interleaved blocks, but has no tradable vehicle: needs a long-short stock book or a fund whose own returns pass. |
 
 ### 1. Futures hybrid, step 2: tracking on real futures data
 - **Why:** `research_implementation_cost.py` (branch `implementation-cost`) puts a futures
@@ -286,6 +287,34 @@ long-only assets and trend breadth have not. Numbers are stable ids, not ranks.
 - **Why:** betting against beta (Frazzini-Pedersen 2014). **Doubt:** it partly overlaps the
   risk weighting the book already does.
 
+### 24. Quality (QMJ) sleeve -- parked 2026-12-20: no vehicle
+- **Why:** the book is short quality since 2022 (QMJ -0.13 on the equity sleeve) and QMJ is
+  the factor most against it (correlation -0.33; `research_factor_exposure`). On paper, AQR's
+  USA QMJ at 3% vol on top of the book, net of an assumed 1.5% a year, lifts Sharpe over
+  T-bills 1.258 -> 1.405 (to 2026-09), proxy 1.070 -> 1.255, max drawdown -15.2% -> -13.6%
+  (`research_quality`), and it is the one recent candidate that passes the interleaved
+  check: both folds up, block t 1.57, +109 bp a year without its best block
+  (`research_rescore_blocks`). It is a hedge more than a return source: up in 9 of the
+  book's 10 worst months, +2.9% a month on average in the market's worst 10% of months
+  since 1957, ~0 in the rest.
+- **Not decayed, as first read.** Raw Sharpe 0.64 before 2013, 0.26 after, -0.06 since
+  2022, but QMJ is net short market beta (-0.19 on average, -0.43 since 2022), which cost
+  ~3 points a year in the 2013-26 bull market. Net of beta: +5.3% a year (Sharpe 0.93) before
+  2013, +5.8% (0.61) after, +2.8% (0.26) since 2022, when junk ran hardest. Long-only, the
+  most profitable fifth of stocks earned the market plus ~1 point a year at the same risk
+  (French OP portfolios): the premium lives in the spread, which is why it looks small.
+- **Why parked:** nothing tradable carries it. QUAL loads 0.15 on QMJ at a market beta of
+  0.98; QUAL minus beta x SPY correlates 0.20 with QMJ and lowered the book; QUAL as an asset
+  is never held at the equity prior and hurts at a factor-derived 0.335. The 1.5% cost is a
+  guess, and it lost money 2023-26.
+- **Revisit when:** (a) a tradable vehicle (a market-neutral quality or multi-factor fund,
+  or a futures/swap product) whose *own* net returns pass the chronological and interleaved
+  tests on top of the book; or (b) stock-level fundamentals and prices, the same data idea
+  11 needs, to run a long-short quality book. Test then both the raw sleeve (net short beta,
+  more hedge) and a beta-neutral one (better standalone Sharpe, less hedge).
+- **Data:** AQR "Quality Minus Junk: Factors, Daily" (free, monthly updates, gross of costs);
+  Ken French's daily portfolios on operating profitability; cached under `.cache/factors`.
+
 ## Tested and closed (2026-10/11)
 
 ### 2. Implied vol in the risk model -- closed 2026-10-31
@@ -347,7 +376,8 @@ long-only assets and trend breadth have not. Numbers are stable ids, not ranks.
   F&G parts we tested (credit, breadth) did not add to trend and VRP.
 - **Daily gold before 2000-08** (LBMA PM fix): would replace the hedged gold-miner proxy
   (0.57 correlated) in the history period. Optional; history is a sanity check only.
-- Ideas 1, 7, 9, 11, 12 (step 2) and 23 above also need data.
+- Ideas 1, 7, 9, 11, 12 (step 2), 23 and 24 above also need data (24: a tradable vehicle, or
+  stock-level data).
 
 ## Portfolio decisions (not alphas)
 

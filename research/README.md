@@ -21,6 +21,17 @@ cash or borrow less); IC is tested on
 next-day returns over trailing vol with 47-day interleaved folds and Newey-West t-stats;
 candidates are pre-specified before they are run and judged with `PORTFOLIO` held fixed.
 
+From 2026-12-20 a candidate is judged on two splits. **Chronological** (train 2008-09-10 ..
+2017-07-25, test 2017-07-26 .. 2026-10-30) asks whether an edge survives a new regime and
+shows decay. **Interleaved** asks whether it rests on one event: `fold_sharpe(r, rf)` deals
+47-day blocks to two folds (a prime length, so blocks do not line up with month-ends,
+auctions or quarters, which the overlays trade), and `paired_blocks(variant, saved, rf)`
+cuts the vol-matched daily difference into 47-day blocks. The robustness check passes when
+the gain is positive in both folds, the block t >= 1.5 or the variant wins >= 55% of the
+blocks that differ, and the gain survives dropping its single best block; with the test half
+not lower. Fold Sharpes are noisy on their own (the saved book: 1.10 and 1.33), so judge
+the difference between runs, never one run's folds.
+
 ## Exploring a new signal
 
 Work on the **unit score**: the signal before any times-vol, in Sharpe units per unit of
@@ -168,3 +179,6 @@ A step back over all the studies, and what the framework may have cost them, is 
 | `research_uniform_risk_caps` | Uniform risk caps fixed from principle: every position's stand-alone vol <= 2.5% (a quarter of 10% book vol), book ex-ante vol <= 12%, both; Sharpe over T-bills | None passes: P 1.157 vs 1.213 (test 1.089), eff N 9.4 vs 7.1, tail barely moves; B 1.196 (test 1.184), de-levers to 1.18x in high vol, max DD -13.9% vs -15.2% but proxy flat; P+B 1.163 | No; concentration is paid for, the lever is the return model | 71120fb |
 | `research_drawdown_bounce` | Drawdown bounce: score 0.5 / 1 / 2 at drawdown from the 1-year high >= 0.5 / 1 / 2 five-year vols, in mu at k 0.16 (trend-matched) and 0.08, all ETFs or equities; A 0.75 check | Fails: IC ~0 (21d -0.006, t -0.15); equities' forward return rises with depth but so does vol; book 1.07-1.14 vs 1.21 over T-bills, both halves and proxy lower, max DD -17% to -21% vs -15%, 2020 +7-12% vs +18% (buys the knife) | No; closes drawdown-conditioned timing (with `research_rebound`, `research_vix_buy`) | 71120fb |
 | `research_tips_intl_bonds` | Add TIP (prior 0.20) and USD-hedged non-US bonds BNDX (0.25), argued priors; TIP 2008-09 on, BNDX 2014-12 on (PFORX-spliced history as a check) | Neither: + TIP 1.213 vs 1.213 at 2.1% of NAV; + BNDX 0.973 vs 0.980 at 4.2%; both 0.967; the same trade as IEF at lower vol, both fell in 2022 | No | 71120fb |
+| `research_factor_exposure` | Diagnostic: the book, core, equity sleeve and priors-only baseline regressed on FF5 + MOM, AQR BAB, QMJ and timely HML (daily, NW t), with the non-equity sleeves as controls | Already low beta (equity sleeve 0.43 market beta at 71% of NAV; BAB +0.10 train, +0.16 since 2022, from the priors), mildly value (HML +0.08, +0.19 since 2022: energy), momentum +0.09 (trend), junk since 2022 (QMJ -0.13); alpha net of factors +5.6% (t 4.1), +1.5% since 2022 | — (diagnostic; quality the candidate for a sleeve, not low beta or value) | — |
+| `research_quality` | AQR QMJ long-short sleeve at 3% / 5% vol, net of 1.5% a year; QUAL minus beta x SPY (tradable check); QUAL as an asset at priors 0.30 and 0.335 (factor-derived) | QMJ 3% passes on paper: 1.405 vs 1.258 (to 2026-09), proxy 1.255 vs 1.070, max DD -13.6% vs -15.2%, a hedge (corr -0.31, up in 9 of the book's 10 worst months) but all in train (test +0.03, since 2022 -0.03, lost 2023-26); QUAL-SPY corr 0.20 with QMJ, lowers the book; QUAL never held at 0.30, hurts at 0.335 | No: not tradable with ETFs; would need a long-short stock book | — |
+| `research_rescore_blocks` | Re-score recent candidates with interleaved 47-day folds and paired blocks (`fold_sharpe`, `paired_blocks`) beside the chronological split | V12+E25 flips to fail: fold 0 -0.053, gain gone without its best block, best year 2026 (the energy cap in the current drawdown); E25 +14 bp/yr, all from 2026; QMJ 3% the one robust pass (both folds, t 1.57, 58% of blocks, +109 bp/yr without its best block) though fading in time order; the rest fail both ways | — (method; no verdict changes to adopted) | — |
