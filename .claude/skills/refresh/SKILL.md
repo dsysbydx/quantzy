@@ -38,6 +38,10 @@ the evidence. Use the report's numbers; do not recompute them unless something l
    compares with the previous ones.
 4. **What drove P&L**: the top contributors and detractors by asset and class, and the
    overlays (the VIX hedge especially). Single days that dominate (more than ~1%) by name.
+   Show the report's month-to-date decomposition (trimmed to the rows that matter, with the
+   rest summed into one "other" line so the column still adds up to the total): each asset's
+   average weight x its return, the timing part, and the contribution, ending in the book's
+   MTD return. Contributions are in NAV terms and add up exactly to the window return.
 5. **How the portfolio changed**: a table of the positions now against last refresh / 1 week /
    1 month for the assets that moved; then in words what was **loaded up** and what was
    **reduced**, and the class mix (equities, gold & commodities, Treasuries, dollar, leverage).

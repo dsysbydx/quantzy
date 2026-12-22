@@ -474,3 +474,16 @@ long-only assets and trend breadth have not. Numbers are stable ids, not ranks.
   book was flat through 2000-02 (Sharpe 0.03, the tilts carrying it against -0.63 for the
   priors alone); any equity tilt, like a tech prior nudge, deepens that drawdown
   (`research_proxy_history`, `research_tech_prior`).
+
+### 25. Volume and positioning -- closed 2026-12-22; ETF flows parked
+- `research_volume.py` (capitulation, Amihud illiquidity, turnover on S&P volume from 1950)
+  and `research_cot_hedging.py` (CFTC hedging pressure from 1986) all fail in the book.
+  Capitulation adds nothing beyond the size of the drop and the vol; hedging pressure is
+  trend restated. Only illiquidity at 63 days has a t above 2 (2.4 since 1990).
+- **Parked: ETF flows** (creations and redemptions; Ben-David, Franzoni and Moussawi 2018;
+  Brown, Davies and Ringgenberg 2021): non-fundamental demand that reverses over weeks.
+  Needs a daily history of each ETF's shares outstanding, which Yahoo does not keep. Revisit
+  with a paid source, or record shares outstanding daily from now on.
+- Not run, low prior at ETF level: the high-volume return premium across the 20 ETFs,
+  volume-conditioned momentum or reversal, on-balance volume; volume in the risk model
+  (a faster vol forecast, not an alpha).

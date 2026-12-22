@@ -247,29 +247,66 @@ def report(runs: dict, note: str) -> tuple[str, dict]:
         L.append(f"- **{horizon}** added: " + (", ".join(f"{a} {v * 100:+.1f}" for a, v in up.items()) or "none")
                  + "; cut: " + (", ".join(f"{a} {v * 100:+.1f}" for a, v in dn.items()) or "none"))
 
-    # attribution
-    L += ["", "## What drove P&L (contribution to the book's return)", ""]
-    att_windows = {k: s for k, s in starts.items()
-                   if k.startswith(("Since last", "1 week", "1 month", "YTD"))}
+    # attribution: each day's parts scaled by the book's growth earlier in the window, so the
+    # parts add up exactly to the compounded window return
+    parts = pd.concat([contrib, ovr.add_prefix("overlay: "),
+                       financing.rename("financing + costs")], axis=1)
+
+    def scaled(sel) -> pd.DataFrame:
+        r = rets.loc[sel, "strategy"]
+        grown = (1 + r).cumprod().shift(1).fillna(1.0)
+        return parts.loc[sel].mul(grown, axis=0)
+
+    mtd = asof(idx, (end - pd.offsets.MonthBegin(1)).normalize() - pd.Timedelta(days=1))
+    if end.day == 1 or mtd >= end:
+        mtd = idx[-2]
+    att_windows = {k: s for k, s in starts.items() if k.startswith(("Since last", "1 week"))}
+    att_windows |= {f"MTD ({end:%b})": mtd}
+    att_windows |= {k: s for k, s in starts.items() if k.startswith(("1 month", "YTD"))}
     A, C = {}, {}
     for label, s in att_windows.items():
-        sel = idx > s
-        a = contrib.loc[sel].sum()
-        A[label.split(" (")[0]] = a
-        c = a.groupby(CLASS_OF).sum()
-        for name in ovr:
-            c[f"overlay: {name}"] = ovr.loc[sel, name].sum()
-        c["financing + costs"] = financing.loc[sel].sum()
-        c["TOTAL (sum)"] = c.sum()
-        C[label.split(" (")[0]] = c
+        x = scaled(idx > s).sum()
+        key = label.split(" (")[0] if not label.startswith("MTD") else label
+        A[key] = x[core.RISKY]
+        c = x[core.RISKY].groupby(CLASS_OF).sum()
+        c = pd.concat([c, x.drop(core.RISKY)])
+        c["TOTAL = book return"] = c.sum()
+        C[key] = c
     C = pd.DataFrame(C)
     C.index.name = "source"
     A = pd.DataFrame(A)
     A = A.loc[A.abs().max(axis=1) > 0.0002].sort_values(A.columns[0])
     A.index.name = "asset"
-    L += [md(C), "", "By asset:", "", md(A)]
-    L.append("\n(Contributions are summed daily returns, so they differ slightly from compounded "
-             "window returns.)")
+    L += ["", "## What drove P&L (contribution to the book's return)", "",
+          "Contributions are in NAV terms and add up exactly to the book's compounded return "
+          "over each window.", "", md(C), "", "By asset:", "", md(A)]
+
+    # month to date, asset by asset: average weight x the asset's return ~ contribution
+    sel = idx > mtd
+    x = scaled(sel).sum()
+    wavg = w.loc[sel, core.RISKY].mean()
+    aret = (1 + ar.loc[sel, core.RISKY]).prod() - 1
+    rows = []
+    for t in core.RISKY:
+        if abs(x[t]) > 0.00005 or abs(wavg[t]) > 0.0005:
+            base = wavg[t] * aret[t]
+            rows.append({"source": t, "avg weight": f"{wavg[t] * 100:.1f}%",
+                         "asset return": pct(aret[t]), "avg weight x return": pct(base),
+                         "timing": pct(x[t] - base), "contribution": pct(x[t])})
+    for k in x.index.drop(core.RISKY):
+        if abs(x[k]) > 0.00005:
+            rows.append({"source": k, "avg weight": "", "asset return": "",
+                         "avg weight x return": "", "timing": "", "contribution": pct(x[k])})
+    D = pd.DataFrame(rows).set_index("source")
+    D["_c"] = [x[k] for k in D.index]
+    D = D.sort_values("_c").drop(columns="_c")
+    total = (1 + rets.loc[sel, "strategy"]).prod() - 1
+    D.loc["TOTAL = book return"] = ["", "", "", "", pct(total)]
+    L += ["", f"## Month to date ({end:%b %Y}, {sel.sum()}d): where the {pct(total)} came from",
+          "", "Contribution = average weight x the asset's return + timing (holding more on "
+          "the days it rose, or less on the days it fell, and the book's own growth). The "
+          "contribution column sums to the total.", "",
+          md(D, fmt=str)]
 
     # why the weights moved
     movers = W.drop(core.CASH, errors="ignore")
