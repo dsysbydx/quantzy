@@ -32,7 +32,7 @@ long-only assets and trend breadth have not. Numbers are stable ids, not ranks.
 | 1 | 1 | Futures hybrid, step 2 | Cost, not alpha: ~50 bp/yr, ~+0.05 Sharpe, high odds. Blocked on the data choice (IBKR ~2y, or Databento 15y+). Also unlocks sizing the month-end overlays on margin. |
 | — | 14 | ~~FX month-end hedge rebalancing~~ (closed: wrong sign at daily closes) | New flow, the pension overlay's family: foreign holders reset dollar hedges at the month-end fix, sized by the month's US vs foreign equity move (Melvin and Prins 2015); free data. Must add beyond pension. |
 | — | 13 | ~~Forced-flow effects~~ (closed 2026-12-20: auctions 10y/30y adopted; other tenors, Russell reconstitution and vol-control deleveraging failed) | |
-| 4 | 11 | Forward valuation tilt, widened to a growth-aware return model for every equity market, countries included (2026-12-16) | Different information (analysts' expectations, not price). Waiting on the user's daily sector forward-EPS data (annual Damodaran judged too coarse, 2026-11-03); the tech prior nudge and XLC wait on it too. Modest prior: price-based value failed and sector priors are sensitive. Step 0 (return split into yield, EPS growth, re-rating, FX) decides whether to build it. |
+| 4 | 11 | Forward valuation tilt, widened to a growth-aware return model for every equity market, countries included (2026-12-16) | Different information (analysts' expectations, not price). Waiting on the user's daily sector forward-EPS data (annual Damodaran judged too coarse, 2026-11-03); the hand tech nudge (0.35, 2026-12-31) is interim until it; XLC waits on it. Modest prior: price-based value failed and sector priors are sensitive. Step 0 (return split into yield, EPS growth, re-rating, FX) decides whether to build it. |
 | — | 15 | ~~Options-expiration week~~ (closed: decayed) | Dealer gamma hedging around the third Friday; free daily data, untested here. Medium. |
 | 6 | 7 | Commodity carry, long/short | A different, well-documented premium, independent of the book. Needs futures curves: buy with #1's data. |
 | 7 | 16 | Commodity index roll ("Goldman roll") | Index funds roll on business days 5-9 each month; front-run the calendar spread (Mou 2011). Needs front and second-month futures: buy with #1 / #7's data. |
@@ -141,8 +141,9 @@ long-only assets and trend breadth have not. Numbers are stable ids, not ranks.
 - **Tied to it:** the tech prior nudge (`research_tech_prior`: no prior off by 2 SE; XLK+QQQ
   0.35 is the candidate, raises train / test but lowers history and deepens the 2000-01
   drawdown) and adding XLC (2018; 0.85 correlated with QQQ, ~82% explained by the 17 ETFs).
-  The user wants tech's edge encoded from fundamentals, not a hand nudge: neither is adopted
-  before this data is tested.
+  The user wants tech's edge encoded from fundamentals; on 2026-12-31 they adopted XLK+QQQ
+  0.35 by hand as an interim bet (`research_tech_prior_rerun`), to be replaced by this prior.
+  XLC still waits on the data.
 - **Widened 2026-12-16: a growth-aware return model for every equity market, countries
   included** (the user's idea, after the Nov-Dec 2026 drawdown).
   - **Why:** fixed class priors rate every equity market equally attractive at all times, so
@@ -392,8 +393,9 @@ long-only assets and trend breadth have not. Numbers are stable ids, not ranks.
   or 4 levered back to ~10% vol gives 1.34-1.36 against 1.33 at 2, at 1.5-1.6x gross and
   6% of days above Reg T's 2x. The higher-lambda Sharpe was mostly holding and borrowing
   less. 11-12% vol would need lambda ~1.5-1.75 and a smaller month-end overlay.
-- **Tech Sharpe prior** (open, 2026-11-03, `research_tech_prior.py`): XLK+QQQ at 0.35 passes
-  the drawdown rule; a conviction bet, not a correction. Decided after idea 11's data.
+- **Tech Sharpe prior** (adopted 2026-12-31 at 0.35, `research_tech_prior_rerun.py`): a
+  conviction bet, not a correction; 0.40 passed the drawdown rule by 0.1 points and was not
+  taken. To be replaced by idea 11's growth-aware prior when the data arrive.
 - **Book leverage 1.25x** (`research_book_scale.py`): fails under Reg T; revisit under
   portfolio margin.
 

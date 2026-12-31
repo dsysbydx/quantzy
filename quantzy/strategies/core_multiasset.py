@@ -190,9 +190,18 @@ START = "1998-12-22"  # the sector SPDRs' first day
 # * US dollar 0.00: no compensated risk for a US investor (it rises in global crises); DXY
 #   roughly flat since 1971 and its rate differential changes sign over cycles. Carry, if
 #   wanted, belongs in a time-varying term, as for Treasuries (anchor 0.25 + carry).
+# * XLK and QQQ 0.35: a conviction bet, not a fix (the user's call, 2026-12-31), that tech's
+#   earnings growth earns it more than the other sectors. The data do not require it: no prior
+#   is off by 2 SE (``research_tech_prior``). On the current book (``research_tech_prior_
+#   rerun``) it lifts Sharpe train 1.37 -> 1.44 and test 1.21 -> 1.28, the years tech led, but
+#   lowers history (proxy, 1995-2008) 0.71 -> 0.69 and deepens its drawdown -22.1% -> -23.6%;
+#   XLK + QQQ average 28% of capital in test (15% saved), up to 45%. 0.40 failed the drawdown
+#   rule in the first study and passed by 0.1 points in the rerun. Revisit when forward-EPS
+#   data arrives: a growth-aware prior should replace this hand nudge.
 CLASS_SR = {"US sectors": 0.3, "equity index": 0.3, "Treasuries": 0.25,
             "gold & commodities": 0.2, "US dollar": 0.0}
-PRIOR_SR = {t: CLASS_SR[c] for c, ts in CLASSES.items() for t in ts} | {"DBC": 0.09}
+TECH_SR = {"XLK": 0.35, "QQQ": 0.35}
+PRIOR_SR = {t: CLASS_SR[c] for c, ts in CLASSES.items() for t in ts} | {"DBC": 0.09} | TECH_SR
 
 #: Treasuries' prior moves half way from 0.25 to carry over long-run vol, where carry is the
 #: long yield minus the 3-month bill (``research_term_spread_prior.py``).
