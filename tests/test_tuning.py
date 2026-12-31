@@ -85,7 +85,7 @@ class TestHoldoutTune:
         res = holdout_tune(bundle, {"lookback": [60, 126], "skip": [21]}, build,
                            rebalance_every=42)
         bench = res.best_result.returns * 0.5
-        table = res.compare(top=1, half=bench)
+        table = res.compare(top=1, rf=0.0, half=bench)
         assert list(table.index) == [next(iter(res.results)), "half"]
         assert set(table.columns.get_level_values(0)) == {"full", "train", "test"}
         np.testing.assert_allclose(table.loc[table.index[0], ("test", "sharpe")],

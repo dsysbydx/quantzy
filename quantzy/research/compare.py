@@ -21,7 +21,7 @@ Run = BacktestResult | pd.Series
 
 
 def summarize(returns: pd.Series, result: BacktestResult | None = None, *,
-              rf: float | pd.Series = 0.0) -> dict[str, float]:
+              rf: float | pd.Series) -> dict[str, float]:
     """Headline metrics for one return series.
 
     Args:
@@ -30,8 +30,9 @@ def summarize(returns: pd.Series, result: BacktestResult | None = None, *,
             the decisions traded inside the window -- not from the held weights, whose
             day-to-day drift is not trading.
         rf: Per-period risk-free return for the Sharpe ratio, a constant or a series such
-            as the T-bill sleeve's daily return. Pass the T-bill: since 2026-12-18 reports
-            measure Sharpe over it. The default 0 keeps older studies reproducible.
+            as the T-bill sleeve's daily return. Required (no default): since 2026-12-18
+            reports measure Sharpe over the T-bill, and a forgotten ``rf`` silently gave the
+            old return-over-vol convention. Pass ``rf=0.0`` only to reproduce an old study.
     """
     ann_ret = annualized_return(returns)
     mdd = max_drawdown(returns)
@@ -66,8 +67,8 @@ def _aligned_returns(runs: Mapping[str, Run], align: bool) -> dict[str, pd.Serie
     return series
 
 
-def yearly(runs: Mapping[str, Run], *, align: bool = True,
-           rf: float | pd.Series = 0.0) -> pd.DataFrame:
+def yearly(runs: Mapping[str, Run], *, rf: float | pd.Series,
+           align: bool = True) -> pd.DataFrame:
     """Calendar-year metrics for each run, over the dates they share.
 
     Returns:
@@ -103,8 +104,8 @@ def compare(
     runs: Mapping[str, Run],
     split_date: pd.Timestamp | str | None = None,
     *,
+    rf: float | pd.Series,
     align: bool = True,
-    rf: float | pd.Series = 0.0,
 ) -> pd.DataFrame:
     """One row per run, one column per metric -- optionally split into train and test.
 
@@ -145,7 +146,7 @@ def compare(
     )
 
 
-def fold_sharpe(returns: pd.Series, rf: float | pd.Series = 0.0, *, chunk: int = 47,
+def fold_sharpe(returns: pd.Series, rf: float | pd.Series, *, chunk: int = 47,
                 n_folds: int = 2) -> pd.Series:
     """Sharpe ratio in each interleaved fold: blocks of ``chunk`` days dealt to folds in turn.
 
@@ -166,7 +167,7 @@ def fold_sharpe(returns: pd.Series, rf: float | pd.Series = 0.0, *, chunk: int =
     return pd.Series({f: sharpe_ratio(r[folds == f], rf) for f in range(n_folds)}, name="sharpe")
 
 
-def paired_blocks(variant: pd.Series, base: pd.Series, rf: float | pd.Series = 0.0, *,
+def paired_blocks(variant: pd.Series, base: pd.Series, rf: float | pd.Series, *,
                   chunk: int = 47, vol_match: bool = True) -> dict[str, float]:
     """Is a variant's gain over a base broad, or one event? Block statistics of the difference.
 
@@ -182,7 +183,10 @@ def paired_blocks(variant: pd.Series, base: pd.Series, rf: float | pd.Series = 0
         ``t``: t-stat of the block sums; ``win_share``: share of blocks the variant wins,
         among blocks that differ (``n_blocks`` counts all); ``ann_diff_ex_best_block`` and
         ``t_ex_best_block``: the same without the single best block; ``best_year`` and
-        ``ann_diff_ex_best_year``: without the calendar year that contributed most.
+        ``ann_diff_ex_best_year``: without the calendar year that contributed most;
+        ``se_ann_diff``: the standard error of ``ann_diff`` from the spread of the block sums;
+        ``base_vol``: the base's annualized excess-return vol, so ``ann_diff / base_vol`` is
+        the Sharpe gain and ``se_ann_diff / base_vol`` its standard error.
     """
     common = variant.dropna().index.intersection(base.dropna().index)
     v, b = variant.loc[common], base.loc[common]
@@ -213,4 +217,7 @@ def paired_blocks(variant: pd.Series, base: pd.Series, rf: float | pd.Series = 0
         "t_ex_best_block": t_of(blocks.drop(best)),
         "best_year": float(best_year),
         "ann_diff_ex_best_year": float(ex_year.mean() * TRADING_DAYS),
+        "se_ann_diff": (float(blocks.std(ddof=1) / np.sqrt(len(blocks)) / chunk * TRADING_DAYS)
+                        if len(blocks) > 1 else float("nan")),
+        "base_vol": float(eb.std(ddof=1) * np.sqrt(TRADING_DAYS)),
     }

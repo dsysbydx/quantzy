@@ -26,11 +26,41 @@ From 2026-12-20 a candidate is judged on two splits. **Chronological** (train 20
 shows decay. **Interleaved** asks whether it rests on one event: `fold_sharpe(r, rf)` deals
 47-day blocks to two folds (a prime length, so blocks do not line up with month-ends,
 auctions or quarters, which the overlays trade), and `paired_blocks(variant, saved, rf)`
-cuts the vol-matched daily difference into 47-day blocks. The robustness check passes when
-the gain is positive in both folds, the block t >= 1.5 or the variant wins >= 55% of the
-blocks that differ, and the gain survives dropping its single best block; with the test half
-not lower. Fold Sharpes are noisy on their own (the saved book: 1.10 and 1.33), so judge
-the difference between runs, never one run's folds.
+cuts the vol-matched daily difference into 47-day blocks. Fold Sharpes are noisy on their
+own (the saved book: 1.10 and 1.33), so judge the difference between runs, never one run's
+folds.
+
+**From 2026-12-31 the rule is `adoption_check(variant, saved, rf)`**
+(`quantzy/research/adoption.py`), not hand-coded per study; print it with `format_check`.
+The period dates live in `quantzy.config` (`EVAL_START`, `TRAIN_END`, `TEST_START`,
+`TEST_END`, `PRODUCTION_START`). What changed, and why:
+
+* **Production is never judged.** Every statistic stops at `TEST_END`; later days are
+  reported as `d_production`. Studies before this ran the full Sharpe, folds and blocks to
+  the latest data, so the Nov-Dec 2026 drawdown entered decisions.
+* **The block t alone** (>= 1.5) decides the interleaved check. "Or win share >= 55%" let the
+  looser test decide: with ~98 blocks, 55% is only z ~ 1.0 under no effect.
+* **Several candidates raise the bar.** Pass `n_variants` = the candidates pre-specified (not
+  the sensitivities printed "not as a choice"); the t needed rises (Sidak) to keep the
+  one-candidate false-positive rate: 1.5 at one, 2.0 at three, 2.5 at twelve.
+* **Without the best year**, not only the best block, must stay positive.
+* **Power is reported.** `gain` (the vol-matched Sharpe gain) with `se_gain`, `ci95` and `mde`,
+  the gain the rule would catch 80% of the time. Over 2008-26 the MDE is ~0.1 Sharpe for an
+  alpha and ~0.03 for a small overlay: below it, a "fail" is inconclusive, so say so.
+* **Two rules, chosen before the run.** `rule="alpha"`: full gain >= +0.02, train and test not
+  lower, both folds up, block t, without best block and best year positive, max drawdown no
+  worse by more than 1.5 points. `rule="no_harm"`, for a change argued from principle (a
+  universe split, an input timing fix): block t >= -1, neither half lower by more than 0.02,
+  the same drawdown limit.
+* **Every candidate is logged** to `research/trials.csv` (pass `study=` and `name=`), so the
+  number of trials is known; `deflated_sharpe` turns it into a hurdle for the book's own
+  Sharpe. The log starts 2026-12-31: before it, ~117 studies and perhaps ~350 candidates.
+* **`rf` has no default** in `compare`, `summarize`, `yearly`, `fold_sharpe` and
+  `paired_blocks`. Pass the T-bill (`tbill_returns`); `rf=0.0` only to reproduce an old
+  study. Old records calling them without it will not run unchanged (check out their commit).
+
+The test half has now been looked at by every study since 2026-11-03: it is a validation
+set, not a holdout. Only production is out of sample.
 
 ## Exploring a new signal
 
@@ -62,7 +92,8 @@ the return-unit signals), NaN until each asset has warmed up. In order:
    both; a gain only on all dates is fitting the tails it can see.
 4. **Book.** Put the chosen treatment into the signal (a `cap` field, as `EwmacTrend` and
    `VarianceRiskPremium` have), add it to `core.build(alphas={**core.ALPHAS, ...})` with
-   `PORTFOLIO` fixed, and judge the Sharpe it adds, train and test halves separately.
+   `PORTFOLIO` fixed, and judge it with `adoption_check(variant, saved, rf, study=...,
+   name=..., n_variants=...)` (`research_ablation.py` is a worked example).
 
 `research_tail_treatment.py` is the worked example, run on the four alphas in the saved book.
 
@@ -194,5 +225,6 @@ A step back over all the studies, and what the framework may have cost them, is 
 | `research_vix_term` | VIX/VIX3M slope (log, z over 1260 days, capped) as an equity view beside VRP at 0.05 Sharpe per z | Fails: corr +0.09 with VRP but SPY IC t 0.6-1.1 (all from 2007-16, ~0 since 2017), t 0.5-1.0 with VRP; backwardation's higher returns come at twice the vol; book 1.185 vs 1.212 (test -0.061): better 2020 re-entry (+8.6% vs +7.0%) but buys too early into the fall (-7.3% vs -5.4%) | No | be3e83e |
 | `research_policy_trend` | Economic trend step 1 (AQR macro momentum): minus the 2y yield's 12-month change, z over 10y, on equities and IEF/TLT at 0.05 Sharpe per z | Fails, near miss: S&P t 2.27 in 1972-99 but ~0 since 2000; bond leg restates own trend (corr 0.5-0.76); book 1.233 vs 1.212 but train -0.021, block t 0.66, max DD -15.9% vs -15.1%; growth step not run | No | be3e83e |
 | `research_factor_momentum` | Factor momentum: time the academic factors (SMB, HML, RMW, CMA, MOM, BAB, QMJ, 1963-2026) on their own 12-month return (long/short sign, on/off, top half) against a static equal-risk mix; the same on factor ETF spreads (IWD, IWF, MTUM, USMV, VYM, IJR, QUAL minus beta x SPY, 2014 on) | Academic: alpha +4.0%/yr at 10% vol, t 2.72, positive in 1964-90 / 1991-2007 / 2008-26; static mix decayed (Sharpe 1.92 -> 0.54 -> -0.02 since 2017), on/off 0.38 since 2017; break-even ~90 bp per unit traded; gross, paper factors. ETFs: every rule Sharpe ~0 net, no alpha; spreads track the factors 0.26 (QUAL) to 0.93 (IJR) | No: no vehicle (needs long-short factor portfolios) | e06dd51 |
+| `research_ablation` | Leave-one-out of every adopted alpha and overlay in today's book under `adoption_check`; VRP / VIX hedge / dollar value with the VIX and DXY read a day late (the same-close look-ahead) | With the 0.35 tech prior (cd584f9): overlays hold (pension t 2.18, 30y auction t 2.86 pass; month-end fails on max DD; VIX hedge t 1.10), alphas do not: EMA-200 and EWMAC alone negative (review), trend budget t 0.46, VRP t 0.90, dollar value t 0.55 (all passed on the 0.30-prior book). Late VIX: book -0.012 +/- 0.035, immaterial. Deflated Sharpe ~1; selection hurdle 0.13-0.33 | Not yet: alpha weights under the new prior are the user's call | — |
 | `research_trend_saturation` | Do strong, parabolic uptrends give back? Forward return by uncapped EWMAC f bucket; within f > 1, log-price curvature (126d quadratic fit, random-walk null units) and the PSY explosive flag (backward sup ADF, 42-504d); damper cutting the trend view 50% when flagged | Fails: top bucket f > 2 earns as much as 1..2 at 63d (pauses at 21d; the cap already covers it); curvature sign flips across samples; PSY reversal on ETFs (f > 1, 63d t -2.81) but continuation on the S&P 1950-2007 (t +5.12); book -0.030 (curvature) / -0.006 (PSY) | No | 401ed51 |
 | `research_tech_prior_rerun` | XLK + QQQ prior 0.35 / 0.40 on the current book, Sharpe over T-bills | Both pass the rule now (history DD 1.5 / 2.9 pts deeper vs 3); Sharpe history 0.71 -> 0.69 / 0.66, train 1.37 -> 1.44 / 1.48, test 1.21 -> 1.28 / 1.37; gain in one interleaved fold (+0.20 / -0.05 at 0.35); XLK + QQQ 15% -> 28% / 38% in test | Yes, 0.35 (user's call, a bet; `TECH_SR`) | cd584f9 |

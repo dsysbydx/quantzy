@@ -5,6 +5,15 @@ parameters?" before anything is committed to. None of it runs in production; pro
 calls :meth:`~quantzy.strategy.Strategy.decide` and nothing else in this package.
 """
 
+from quantzy.research.adoption import (
+    adoption_check,
+    deflated_sharpe,
+    expected_max_sharpe,
+    format_check,
+    load_trials,
+    log_trial,
+    t_required,
+)
 from quantzy.research.compare import compare, fold_sharpe, paired_blocks, summarize, yearly
 from quantzy.research.distribution import (
     clip_scores,
@@ -59,6 +68,13 @@ __all__ = [
     "calibrate_risk_aversion",
     "RiskAversionFit",
     "compare",
+    "adoption_check",
+    "format_check",
+    "t_required",
+    "log_trial",
+    "load_trials",
+    "deflated_sharpe",
+    "expected_max_sharpe",
     "fold_sharpe",
     "paired_blocks",
     "summarize",
