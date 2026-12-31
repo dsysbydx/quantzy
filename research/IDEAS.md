@@ -290,6 +290,25 @@ long-only assets and trend breadth have not. Numbers are stable ids, not ranks.
 - **Why:** betting against beta (Frazzini-Pedersen 2014). **Doubt:** it partly overlaps the
   risk weighting the book already does.
 
+### 26. Moat prior: sector Sharpe prior tilted by persistent return on capital (2026-12-31)
+- **Why (the user's view):** tech's moats should earn it more than other sectors; held for now
+  as a hand-set bet (XLK + QQQ prior 0.35, cd584f9; ``research_tech_prior_recheck``: +0.068
+  over 0.30, block t 1.75, but one fold -0.057, so a no-harm pass, not an alpha pass). Measure
+  what a moat *does* instead: returns on capital that stay above the cost of capital.
+- **Candidate:** prior = 0.30 + k x z(ROIC - WACC) across the 11 sector ETFs, capped +/-0.05
+  (about 0.35 for tech today), so the tilt shrinks by itself if tech's returns on capital
+  erode. A margin-stability term (low 5-10 year variance of operating margin) as a second
+  candidate, not both at once.
+- **Data:** Damodaran's annual US industry files (EVA: ROC, WACC; margins), from ~2000, mapped
+  to the GICS sectors; point in time at each January's publication. Same download pattern as
+  the cached ``pedata`` files.
+- **Test:** IC across 11 sectors x ~25 years is too thin to prove anything, so the rule is
+  ``no_harm`` against the 0.35 bet (and reported against 0.30); history (2000-08, when moats
+  were real but prices too high) as the check that it does not hold tech into a bubble. A
+  moat says nothing about price: the valuation-aware prior of idea 11 is where it belongs
+  once forward EPS arrives (moat = slower fade of excess growth).
+- **Retires:** the 0.35 bet, if it passes.
+
 ### 24. Quality (QMJ) sleeve -- parked 2026-12-20: no vehicle
 - **Why:** the book is short quality since 2022 (QMJ -0.13 on the equity sleeve) and QMJ is
   the factor most against it (correlation -0.33; `research_factor_exposure`). On paper, AQR's
