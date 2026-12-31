@@ -120,8 +120,8 @@ main:not([data-tab="signals"]) .sigtab { display: none }
 .ddcharts > div { display: grid; gap: 6px; min-width: 0 }
 .ddcharts > .seg, .ddcharts > .ddrow { display: flex }
 #c-dd-heat { cursor: pointer }
-#dd-ov-lg button[aria-pressed="false"] { opacity: .8 }
-#dd-ov-lg button[aria-pressed="true"] { font-weight: 600 }
+.legend button.sel { font-weight: 600 }
+.legend button.lgall { color: var(--muted); text-decoration: underline; text-underline-offset: 3px }
 </style>
 
 <main>
@@ -285,13 +285,13 @@ periods = <span id="periods"></span></div>
     <div class="ddrow"><span class="lab">Show</span><div class="seg" id="dd-disp" role="group" aria-label="Show"></div><span class="lab">Sort</span><div class="seg" id="dd-sort" role="group" aria-label="Sort"></div></div>
     <div class="minis" id="dd-grid"></div>
     <div id="dd-heat"><div class="heatwrap"><canvas id="c-dd-heat" role="img" aria-label="Heatmap of the score by asset and date"></canvas><div class="htip" id="dd-heat-tip"></div></div><div class="hscale" id="dd-hscale"></div></div>
-    <div id="dd-ov"><div class="legend" id="dd-ov-lg"></div><div class="chart tall"><canvas id="c-dd-ov"></canvas></div></div>
+    <div id="dd-ov"><div class="legend" id="dd-ov-lg"></div><p class="note">Click a name to show or hide its line (All or None for every one); click a line to select that asset for the detail below.</p><div class="chart tall"><canvas id="c-dd-ov"></canvas></div></div>
     <h3 id="dd-detail-title"></h3>
     <div class="tw"><table id="dd-latest"></table></div>
     <p class="note" id="dd-detail-note"></p>
-    <div id="dd-w-in"><h3 id="dd-in-title"></h3><div class="chart short"><canvas id="c-dd-in"></canvas></div></div>
+    <div id="dd-w-in"><h3 id="dd-in-title"></h3><div class="legend" id="dd-in-lg"></div><div class="chart short"><canvas id="c-dd-in"></canvas></div></div>
     <div id="dd-w-sc"><h3 id="dd-sc-title"></h3><div class="chart short"><canvas id="c-dd-sc"></canvas></div></div>
-    <div><h3 id="dd-z-title"></h3><div class="chart short"><canvas id="c-dd-z"></canvas></div></div>
+    <div><h3 id="dd-z-title"></h3><div class="legend" id="dd-z-lg"></div><div class="chart short"><canvas id="c-dd-z"></canvas></div></div>
   </div>
   <div id="dd-asset" class="ddcharts">
     <div class="apick" id="dd-assets"></div>
@@ -317,6 +317,8 @@ const ALL = __DATA__;
 let TAB = location.hash === '#signals' ? 'signals' : 'book', rerender = null;
 const DD = { mode: 'strategy', sig: 'ewmac', asset: 'XLK', disp: 'grid', sort: 'class' };
 try { Object.assign(DD, JSON.parse(localStorage.getItem('core_multiasset.dd') || '{}')); } catch (e) {}
+// Lines hidden by the toggle legends, per chart, kept across redraws and history views.
+const LEGH = {};
 let sigLoad = null;
 function loadSignals() {
   if (window.SIGNALS) return Promise.resolve();
@@ -592,7 +594,6 @@ function render() {
   const y0 = +dates[W.a].slice(0, 4), y1 = +dates[W.b].slice(0, 4);
   const YW = YEARS.filter(y => y >= y0 && y <= y1);
   legend('lg-nav', SER.map(s => s.k)); legend('lg-roll', SER.map(s => s.k));
-  document.getElementById('lg-cls').innerHTML = CLS.map((c, i) => `<span style="display:inline-flex;gap:6px;align-items:center"><span class="sw box" style="background:var(${CLSC[i]})"></span>${c}</span>`).join('');
   const P = v => (v * 100).toFixed(0) + '%';
 
   const NAVW = Object.fromEntries(Object.entries(R).map(([k, r]) => { const o = new Array(N).fill(null); let v = 1; for (let i = W.a; i <= W.b; i++) o[i] = (v *= 1 + r[i]); return [k, o]; }));
@@ -628,7 +629,8 @@ function render() {
     o.plugins.tooltip.callbacks = { ...dateTip, label: c => `${c.dataset.label}: ${pct(c.parsed.y, 0)}` };
     o.interaction = { mode: 'index', intersect: false };
     const dsets = CLS.map((c, i) => ({ label: c, data: ds(null, (D.class_w[c] ?? new Array(N).fill(0)).map(v => Math.max(v, 0)), step), backgroundColor: css(CLSC[i]), borderColor: css(CLSC[i]), borderWidth: 0, fill: i === 0 ? 'origin' : '-1', pointRadius: 0 }));
-    charts.push(new Chart(document.getElementById('c-cls'), { type: 'line', data: { datasets: dsets }, options: o }));
+    const cc = new Chart(document.getElementById('c-cls'), { type: 'line', data: { datasets: dsets }, options: o });
+    charts.push(cc); toggleLegend('lg-cls', cc, 'classes', { box: true });
   }
 
   { // per-ETF bars
@@ -798,6 +800,27 @@ function ddLine(id, sets, yfmt, extra = {}) {
   return ch;
 }
 const set = (label, data, c, w = 1.6, dash) => ({ label, data, borderColor: css(c), borderWidth: w, borderDash: dash, fill: false, pointRadius: 0 });
+const capSet = (c, J, SX) => ({ ...set(c > 0 ? 'cap' : '−cap', [{ x: SX[J[0]], y: c }, { x: SX[J[J.length - 1]], y: c }], '--muted', 1, [3, 3]), group: 'cap', glabel: '±cap' });
+// A legend whose buttons show and hide a chart's lines. Datasets sharing a `group` toggle together;
+// with four or more entries it adds All and None. Hidden lines are remembered under `key`.
+function toggleLegend(elId, ch, key, opt = {}) {
+  const hid = LEGH[key] ??= new Set(), el = document.getElementById(elId), groups = [];
+  ch.data.datasets.forEach((d, i) => { const g = d.group ?? d.label; let e = groups.find(x => x.g === g); if (!e) groups.push(e = { g, label: d.glabel ?? d.label, color: d.swatch ?? d.borderColor, idx: [] }); e.idx.push(i); });
+  if (opt.order) { const at = g => { const i = opt.order.indexOf(g); return i < 0 ? 1e9 : i; }; groups.sort((a, b) => at(a.g) - at(b.g)); }
+  const apply = () => {
+    groups.forEach(e => e.idx.forEach(i => ch.setDatasetVisibility(i, !hid.has(e.g)))); ch.update('none');
+    el.querySelectorAll('button[data-g]').forEach(b => b.setAttribute('aria-pressed', !hid.has(b.dataset.g)));
+  };
+  el.innerHTML = (groups.length >= 4 ? '<button type="button" class="lgall" data-all="1">All</button><button type="button" class="lgall" data-all="0">None</button>' : '') +
+    groups.map(e => `<button type="button" data-g="${esc(e.g)}" aria-pressed="true"${opt.bold === e.g ? ' class="sel"' : ''}><span class="sw${opt.box ? ' box' : ''}" style="background:${e.color}"></span>${esc(e.label)}${opt.suffix ? opt.suffix(e.g) : ''}</button>`).join('');
+  el.onclick = ev => {
+    const b = ev.target.closest('button'); if (!b) return;
+    if (b.dataset.all != null) { if (b.dataset.all === '1') hid.clear(); else groups.forEach(e => hid.add(e.g)); }
+    else { const g = b.dataset.g; hid.has(g) ? hid.delete(g) : hid.add(g); }
+    apply();
+  };
+  apply();
+}
 function drawSpark(cv, xs, ys, lo, hi, cap) {
   const w = cv.clientWidth, h = cv.clientHeight; if (!w) return;
   const dpr = window.devicePixelRatio || 1; cv.width = Math.round(w * dpr); cv.height = Math.round(h * dpr);
@@ -906,12 +929,13 @@ function renderDeep() {
       const colOf = t => css(CLSC[CLS.indexOf(D.asset_class[t])] || '--s2');
       const sets = order.filter(t => t !== DD.asset).map(t => ({ label: t, data: pts(sg.score[t]), borderColor: colOf(t) + '99', borderWidth: 1, fill: false, pointRadius: 0 }));
       if (sg.score[DD.asset]) sets.push({ label: DD.asset, data: pts(sg.score[DD.asset]), borderColor: css('--fg'), borderWidth: 2.4, fill: false, pointRadius: 0 });
-      if (sg.cap != null) for (const c of [sg.cap, -sg.cap]) sets.push(set(c > 0 ? 'cap' : '−cap', [{ x: SX[J[0]], y: c }, { x: SX[J[J.length - 1]], y: c }], '--muted', 1, [3, 3]));
+      if (sg.cap != null) for (const c of [sg.cap, -sg.cap]) sets.push(capSet(c, J, SX));
       const ch = ddLine('c-dd-ov', sets, f3, sg.cap != null ? { y: { min: -sg.cap * 1.1, max: sg.cap * 1.1 } } : {});
-      ch.options.interaction = { mode: 'nearest', axis: 'xy', intersect: false }; ch.update('none');
-      const lg = document.getElementById('dd-ov-lg');
-      lg.innerHTML = order.map(t => { const v = lastOf(t); return `<button type="button" data-t="${esc(t)}" aria-pressed="${t === DD.asset}"><span class="sw" style="background:${t === DD.asset ? css('--fg') : colOf(t)}"></span>${esc(t)} <span class="${sgn(v)}" style="font-family:var(--mono);font-size:12px">${f3(v)}</span></button>`; }).join('');
-      lg.onclick = e => { const b = e.target.closest('button'); if (b) pick(b.dataset.t); };
+      ch.options.interaction = { mode: 'nearest', axis: 'xy', intersect: false };
+      ch.options.onClick = (e, els) => { const d = els[0] && ch.data.datasets[els[0].datasetIndex]; if (d && order.includes(d.label)) pick(d.label); };
+      ch.options.onHover = (e, els) => { e.native.target.style.cursor = els.some(x => order.includes(ch.data.datasets[x.datasetIndex].label)) ? 'pointer' : 'default'; };
+      toggleLegend('dd-ov-lg', ch, 'overlay', { order: [...order, 'cap'], bold: DD.asset,
+        suffix: g => { if (!order.includes(g)) return ''; const v = lastOf(g); return ` <span class="${sgn(v)}" style="font-family:var(--mono);font-size:12px">${f3(v)}</span>`; } });
     }
     const t = DD.asset, inA = partOf(sg, 'input', t), scA = partOf(sg, 'scale', t), zA = sg.score[t];
     const fi = fmtOf(sg.input?.fmt), fs = fmtOf(sg.scale?.fmt);
@@ -926,13 +950,15 @@ function renderDeep() {
       document.getElementById('dd-in-title').textContent = `Input: ${sg.input.label}`;
       const sets = [set('input', pts(inA), DDC[DD.sig] || '--s1')];
       if (sg.input.mean) sets.push(set(sg.input.mean_label, pts(sg.input.mean), '--muted', 1.2, [5, 4]));
-      ddLine('c-dd-in', sets, fi);
+      const ci = ddLine('c-dd-in', sets, fi);
+      if (sets.length > 1) toggleLegend('dd-in-lg', ci, 'input'); else document.getElementById('dd-in-lg').innerHTML = '';
     }
     if (scA) { document.getElementById('dd-sc-title').textContent = `Scale: ${sg.scale.label}`; ddLine('c-dd-sc', [set('scale', pts(scA), '--s3')], fs); }
     document.getElementById('dd-z-title').textContent = `Score (${sg.unit})${sg.cap != null ? `, capped at ±${sg.cap}` : ''}; the view adds k × score = ${sg.k} × score to expected Sharpe`;
     const zs = [set('score', pts(zA), '--fg', 1.6)];
-    if (sg.cap != null && J.length) for (const c of [sg.cap, -sg.cap]) zs.push(set(c > 0 ? 'cap' : '−cap', [{ x: SX[J[0]], y: c }, { x: SX[J[J.length - 1]], y: c }], '--muted', 1, [3, 3]));
-    ddLine('c-dd-z', zs, f3, sg.cap != null ? { y: { min: -sg.cap * 1.1, max: sg.cap * 1.1 } } : {});
+    if (sg.cap != null && J.length) for (const c of [sg.cap, -sg.cap]) zs.push(capSet(c, J, SX));
+    const cz = ddLine('c-dd-z', zs, f3, sg.cap != null ? { y: { min: -sg.cap * 1.1, max: sg.cap * 1.1 } } : {});
+    if (zs.length > 1) toggleLegend('dd-z-lg', cz, 'score'); else document.getElementById('dd-z-lg').innerHTML = '';
   } else {
     const t = DD.asset, cls = [...new Set(S.assets.map(a => D.asset_class[a]))];
     const pick = document.getElementById('dd-assets');
@@ -959,8 +985,7 @@ function renderDeep() {
     const go = e => { const r = e.target.closest('tr[data-k]'); if (r) { DD.mode = 'strategy'; DD.sig = r.dataset.k; renderDeep(); } };
     tab.onclick = go; tab.onkeydown = e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); go(e); } };
     lines.push(set('Total view', pts(S.total[t]), '--fg', 2.2));
-    document.getElementById('dd-lg').innerHTML = lines.map(d => `<span style="display:inline-flex;gap:6px;align-items:center"><span class="sw" style="background:${d.borderColor}"></span>${esc(d.label)}</span>`).join('');
-    ddLine('c-dd-view', lines, f3);
+    toggleLegend('dd-lg', ddLine('c-dd-view', lines, f3), 'asset-view');
     const logTick = v => { const m = v / 10 ** Math.floor(Math.log10(v)); return [1, 1.5, 2, 3, 5, 7].some(q => Math.abs(m - q) < 1e-6) ? (+v).toPrecision(2) * 1 : ''; };
     ddLine('c-dd-px', [set(t, pts(S.price[t]), '--s1')], v => (+v).toFixed(2), { y: { type: 'logarithmic', ticks: { color: css('--muted'), callback: logTick } } });
     ddLine('c-dd-vol', [set('60-day vol', pts(S.vol[t]), '--s3')], v => P(v));
