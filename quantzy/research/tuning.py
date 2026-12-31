@@ -70,17 +70,19 @@ class TuneResult:
     best_result: BacktestResult
     results: dict[str, BacktestResult] = field(default_factory=dict)
 
-    def compare(self, top: int | None = None, **benchmarks: pd.Series) -> pd.DataFrame:
+    def compare(self, top: int | None = None, *, rf: float | pd.Series,
+                **benchmarks: pd.Series) -> pd.DataFrame:
         """Full metrics for each combo, split at :attr:`split_date` into train and test.
 
         Args:
             top: Keep only the best ``top`` combos by train score.
+            rf: Risk-free return for the Sharpe ratio, as in :func:`~quantzy.research.compare`.
             **benchmarks: Extra return series to set alongside, e.g. ``equal_weight=...``.
         """
         labels = list(self.results)[:top]
         runs: dict[str, BacktestResult | pd.Series] = {k: self.results[k] for k in labels}
         runs.update(benchmarks)
-        return compare(runs, self.split_date)
+        return compare(runs, self.split_date, rf=rf)
 
     @property
     def decay(self) -> float:

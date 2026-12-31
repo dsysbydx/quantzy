@@ -1,4 +1,9 @@
+<!DOCTYPE html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Multi-Asset Trend Book</title>
+<meta name="claude:search" content="A backtest tear-sheet for a multi-asset ETF trend book: summary statistics, cumulative PnL, drawdowns, rolling risk, calendar returns, positioning, attribution, trading and proxy history, with a period selector. A Signals tab breaks each alpha into its input, the vol or scale it is divided by and the z-score the optimizer uses, by strategy or by asset over time. Also known as a quant strategy dashboard or factor monitor.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap">
@@ -89,6 +94,34 @@ tr.grp th { text-align: center; color: var(--fg); border-bottom: 1px solid var(-
 .period .vnote { margin: 0; font-size: 12px; color: var(--muted); max-width: 90ch }
 .presets button:focus-visible, .period input:focus-visible { outline: 2px solid var(--s1); outline-offset: 2px }
 ul { margin: 0; padding-left: 20px; display: grid; gap: 6px; max-width: 75ch }
+/* Tabs: the backtest (every .book block) and the signal deep dive (.sigtab); the period bar serves both. */
+.tabs { display: flex; gap: 4px; border-bottom: 1px solid var(--rule) }
+.tabs button { font: 600 14px var(--sans); color: var(--muted); background: none; border: 0; border-bottom: 2px solid transparent; margin-bottom: -1px; padding: 10px 14px; min-height: 44px; cursor: pointer }
+.tabs button[aria-selected="true"] { color: var(--fg); border-bottom-color: var(--s1) }
+.tabs button:focus-visible { outline: 2px solid var(--s1); outline-offset: 2px; border-radius: 4px }
+main[data-tab="signals"] .book { display: none }
+main:not([data-tab="signals"]) .sigtab { display: none }
+.ddrow { display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: center }
+.ddrow .lab, .agrp .lab { font: 500 12px/1 var(--mono); letter-spacing: .06em; text-transform: uppercase; color: var(--muted) }
+.minis { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px }
+.mini { font: inherit; color: var(--fg); background: var(--bg); border: 1px solid var(--rule); border-radius: 6px; padding: 6px 8px 4px; text-align: left; cursor: pointer; display: grid; gap: 2px; min-width: 0 }
+.mini[aria-pressed="true"] { border-color: var(--s1); box-shadow: inset 0 0 0 1px var(--s1) }
+.mini:focus-visible { outline: 2px solid var(--s1); outline-offset: 2px }
+.mini .top { display: flex; justify-content: space-between; gap: 6px; font: 12px var(--mono) }
+.mini .top b { font-weight: 600 }
+.mini .top span { color: var(--muted) }
+.mini canvas { width: 100%; height: 48px; display: block }
+.agrp { display: grid; gap: 6px }
+.apick { display: grid; gap: 10px }
+#dd-atab tr[data-k] { cursor: pointer }
+#dd-atab tr[data-k]:hover td { background: var(--bg) }
+#dd-atab tr[data-k]:focus-visible td { outline: 2px solid var(--s1) }
+.ddcharts { display: grid; gap: 14px }
+.ddcharts > div { display: grid; gap: 6px; min-width: 0 }
+.ddcharts > .seg, .ddcharts > .ddrow { display: flex }
+#c-dd-heat { cursor: pointer }
+.legend button.sel { font-weight: 600 }
+.legend button.lgall { color: var(--muted); text-decoration: underline; text-underline-offset: 3px }
 </style>
 
 <main>
@@ -96,17 +129,22 @@ ul { margin: 0; padding-left: 20px; display: grid; gap: 6px; max-width: 75ch }
   <div class="eyebrow">quantzy · strategies.core_multiasset · backtest tear-sheet</div>
   <h1>Multi-Asset Trend Book</h1>
   <p class="updated" id="updated"></p>
-  <p class="lede">17 ETFs plus T-bills, rebalanced daily by mean-variance, with up to 1.3× gross exposure. Expected return is a class Sharpe prior (for Treasuries, half way to the yield curve's carry) plus a small slow-trend tilt (price against its 200-day EMA and the 64/256 EMA crossover) and, on the equity ETFs, the variance risk premium (VIX² minus SPY's realized variance). On top run four rule-based overlays: 0.5× NAV in TLT over the last two trading days of each month, when bond index funds extend duration; over the same two days, up to 0.25× NAV long or short SPY against the month's stock–bond rebalancing by balanced funds (short when stocks have beaten bonds month to date); 0.125× NAV short IEF and TLT over the five trading days into each 10- and 30-year Treasury auction, while dealers make room for new supply; and, from 2011, VIXY (VIX futures): 0.05× NAV while the VIX is calm (on once it closes at or below 13), and also whenever the book is heavy in equities, 0.10 × (equity weight − 75%), so 0.05× at 125% of capital; nothing is bought once the VIX reaches 30. Daily returns are net of per-ETF trading cost (1 to 5 bp one way) and of borrowing at the T-bill rate plus 0.5%. Sharpe is return over vol, with no cash deduction.</p>
+  <p class="lede">20 ETFs plus T-bills, rebalanced daily by mean-variance, with up to 1.3× gross exposure. Expected return is a class Sharpe prior (for Treasuries, half way to the yield curve's carry; for XLK and QQQ, 0.35 against 0.30 for other equities) plus a small slow-trend tilt (price against its 200-day EMA and the 64/256 EMA crossover) and, on the equity ETFs, the variance risk premium (VIX² minus SPY's realized variance). On top run four rule-based overlays: 0.5× NAV in TLT over the last two trading days of each month, when bond index funds extend duration; over the same two days, up to 0.25× NAV long or short SPY against the month's stock–bond rebalancing by balanced funds (short when stocks have beaten bonds month to date); 0.125× NAV short IEF and TLT over the five trading days into each 10- and 30-year Treasury auction, while dealers make room for new supply; and, from 2011, VIXY (VIX futures): 0.05× NAV while the VIX is calm (on once it closes at or below 13), and also whenever the book is heavy in equities, 0.10 × (equity weight − 75%), so 0.05× at 125% of capital; nothing is bought once the VIX reaches 30. Daily returns are net of per-ETF trading cost (1 to 5 bp one way) and of borrowing at the T-bill rate plus 1%. Sharpe is return over the T-bill rate, over vol.</p>
   <div class="spec">mu_i    = vol_i × (SR_class + 0.05 × trend_ema200_i + 0.037 × ewmac64_256_i + 0.091 × vrp [equity ETFs] + 0.10 × dollar value [UUP])
-SR      = equity 0.30 · GLD 0.20 · DBC 0.15 · UUP 0 · IEF/TLT 0.5 × 0.25 + 0.5 × (long yield − 3m bill) / vol (7%, 14%)
+SR      = equity 0.30 (XLK, QQQ 0.35) · GLD 0.20 · DBC 0.09 · UUP 0 · IEF/TLT 0.5 × 0.25 + 0.5 × (long yield − 3m bill) / vol (7%, 14%)
 risk    = ewma_blend(5, 20, 60)                           sizing: risk aversion 2, no hard vol limit (~10% vol)
 limits  = long only · max 1.3× gross, borrowed vs T-bills · 20% per ETF as a share of the invested book
-trading = optimizer band 5 bp × 48 on every leg incl. cash · charged 1–5 bp by ETF, cash free · borrow at T-bill + 50 bp
+trading = optimizer band 5 bp × 48 on every leg incl. cash · charged 1–5 bp by ETF, cash free · borrow at T-bill + 100 bp
 period  = <span id="period"></span>
 periods = <span id="periods"></span></div>
 </header>
 
-<div class="kpis" id="kpis"></div>
+<nav class="tabs" id="tabs" role="tablist" aria-label="Page">
+  <button type="button" role="tab" id="tab-book" data-tab="book" aria-selected="true">Backtest</button>
+  <button type="button" role="tab" id="tab-signals" data-tab="signals" aria-selected="false">Signals</button>
+</nav>
+
+<div class="kpis book" id="kpis"></div>
 
 <div class="period" role="group" aria-label="Chart period">
   <div class="row"><span class="lab">History</span><div class="presets views" id="views" role="group" aria-label="History"></div></div>
@@ -119,13 +157,13 @@ periods = <span id="periods"></span></div>
   </div>
 </div>
 
-<section>
+<section class="book">
   <h2><span class="n">01</span>Summary statistics</h2>
   <div class="tw"><table id="stats"></table></div>
-  <p class="note">Strategy is the saved core_multiasset book. Baseline is the same book, with the same portfolio settings, and the class priors only (no trend or VRP). Equal weight holds the 17 ETFs equally, rebalanced monthly. CAGR is compounded; Sharpe uses the arithmetic mean of daily returns × 252.</p>
+  <p class="note">Strategy is the saved core_multiasset book. Baseline is the same book, with the same portfolio settings, and the class priors only (no trend or VRP). Equal weight holds the 20 ETFs equally, rebalanced monthly. CAGR is compounded; Sharpe and Sortino use the arithmetic mean of daily returns over the T-bill (^IRX) × 252, so a book holding or borrowing more cash is not flattered by the bill rate.</p>
 </section>
 
-<section>
+<section class="book">
   <h2><span class="n">02</span>Cumulative PnL</h2>
   <div class="tw"><table id="winstats"></table></div>
   <div class="legend" id="lg-nav"></div>
@@ -133,17 +171,17 @@ periods = <span id="periods"></span></div>
   <p class="note">Growth of $1 invested at the start of the chart period, log scale; the table above covers the same period. Dashed lines mark the period boundaries: history (proxy data, a sanity check only), train (where the settings were chosen), test, and production (the book as saved for trading). The chart period applies to every chart over time; rolling measures still look back their full window, which can reach before the start.</p>
 </section>
 
-<section>
+<section class="book">
   <h2><span class="n">03</span>Drawdown</h2>
   <div class="chart short"><canvas id="c-dd"></canvas></div>
   <div class="tw"><table id="ddtab"></table></div>
 </section>
 
-<section>
+<section class="book">
   <h2><span class="n">04</span>Rolling risk and return</h2>
   <div class="legend" id="lg-roll"></div>
   <div class="grid2">
-    <div><h3>Rolling 1-year Sharpe</h3><div class="chart"><canvas id="c-rs"></canvas></div></div>
+    <div><h3>Rolling 1-year Sharpe (over T-bills)</h3><div class="chart"><canvas id="c-rs"></canvas></div></div>
     <div><h3>Rolling 3-month volatility (annualized)</h3><div class="chart"><canvas id="c-rv"></canvas></div></div>
     <div><h3>Rolling 1-year correlation with QQQ</h3><div class="chart"><canvas id="c-rc"></canvas></div></div>
     <div><h3>Rolling 1-year excess Sharpe vs baseline (tracking)</h3><div class="chart"><canvas id="c-ri"></canvas></div></div>
@@ -151,18 +189,18 @@ periods = <span id="periods"></span></div>
   <p class="note">The excess panel is the 1-year Sharpe of the daily difference between strategy and baseline. It shows when the trend and VRP tilts added or lost value.</p>
 </section>
 
-<section>
+<section class="book">
   <h2><span class="n">05</span>Returns by calendar year</h2>
   <div class="chart"><canvas id="c-yr"></canvas></div>
   <div class="tw"><table id="yrtab"></table></div>
 </section>
 
-<section>
+<section class="book">
   <h2><span class="n">06</span>Monthly returns, strategy</h2>
   <div class="tw"><table class="heat" id="heat"></table></div>
 </section>
 
-<section>
+<section class="book">
   <h2><span class="n">07</span>Positioning</h2>
   <div class="legend" id="lg-cls"></div>
   <div class="chart tall"><canvas id="c-cls"></canvas></div>
@@ -174,7 +212,7 @@ periods = <span id="periods"></span></div>
   <p class="note">Contribution is the sum of daily weight × ETF return, before costs. It adds up to roughly the arithmetic return of the book.</p>
 </section>
 
-<section>
+<section class="book">
   <h2><span class="n">08</span>Signals by asset over time</h2>
   <div class="seg" id="sig-pick" role="group" aria-label="Signal"></div>
   <div class="seg" id="sig-mode" role="group" aria-label="Units"></div>
@@ -183,12 +221,12 @@ periods = <span id="periods"></span></div>
   <p class="note" id="sig-note"></p>
 </section>
 
-<section>
+<section class="book">
   <h2><span class="n">09</span>Return attribution by asset class and year</h2>
   <div class="chart"><canvas id="c-attr"></canvas></div>
 </section>
 
-<section>
+<section class="book">
   <h2><span class="n">10</span>Trading</h2>
   <div class="grid2">
     <div><h3>One-way turnover per year (× book)</h3><div class="chart short"><canvas id="c-to"></canvas></div></div>
@@ -197,7 +235,7 @@ periods = <span id="periods"></span></div>
   <p class="note" id="costnote"></p>
 </section>
 
-<section>
+<section class="book">
   <h2><span class="n">11</span>Return distribution</h2>
   <div class="grid2">
     <div><h3>Monthly returns, strategy vs equal weight</h3><div class="chart"><canvas id="c-hist"></canvas></div></div>
@@ -205,13 +243,13 @@ periods = <span id="periods"></span></div>
   </div>
 </section>
 
-<section>
+<section class="book">
   <h2><span class="n">12</span>Proxy history</h2>
   <div class="tw"><table id="proxytab"></table></div>
   <p class="note">The “with proxies” views extend each ETF back before it listed with the daily returns of what tracked the same exposure, joined so the price levels meet. Each row compares a proxy with its ETF’s own daily returns where both trade: correlation, beta of the ETF on the proxy, vol ratio (proxy over ETF), annual tracking error and annual drift (proxy minus ETF). Fund proxies are net of their fees, indexes gross. Gold before August 2000 is the weakest: no free daily bullion series was available, so it is gold-miner returns hedged of the S&amp;P 500, scaled to gold’s vol and demeaned, which assumes gold had no trend in 1995–2000 (it fell about 28%). Mutual-fund NAVs of foreign stocks are struck at different times from the ETF, which lowers their daily correlation and vol. The strategy, its settings and costs are unchanged; only the data are extended.</p>
 </section>
 
-<section>
+<section class="book">
   <h2><span class="n">13</span>Caveats</h2>
   <ul>
     <li>The Treasury prior moves half way to the yield curve's carry (long yield minus the 3-month bill, over long-run vol). The term spread has forecast Treasury excess returns since 1962. In this backtest it mainly cut bonds during the 2022–24 inversion (from 18% to 8% of capital) and lifted test-window Sharpe from 1.07 to 1.14; before 2017 it changed little.</li>
@@ -226,19 +264,71 @@ periods = <span id="periods"></span></div>
     <li>On the ETFs' own prices the slow crossover needs history until September 2008, so the “Full actual” view starts there and misses May to August 2008, when the EMA-200-only book lost 10.7%. The proxy views cover it, on proxy data before March 2007.</li>
     <li>Before September 2008 is out of sample for the settings, which were chosen looking at 2008–2026, but those years also favoured this book: trend's evidence is strongest before 2010 and bonds hedged equities until 2021. Read them as a check that nothing breaks, not as a forecast.</li>
     <li>About 40 configurations were tried before choosing this one. The trend gain held in both the train and test windows and on two risk-model variants, but the exact settings still carry some selection bias.</li>
+    <li>XLK and QQQ have a Sharpe prior of 0.35 against 0.30 for other equities, from 31 December 2026: a conviction bet on tech's earnings growth, not something the data require (no prior is more than 2 standard errors from its realized Sharpe). It lifts Sharpe in train and test, the years tech led, and costs it in the 1995–2008 history, where it also deepens the worst drawdown by about 1.5 points; tech's share of the book roughly doubles (XLK and QQQ averaged 28% of capital in the test window, against 15%). It is meant to be replaced by a growth-aware prior once forward-earnings data are in.</li>
     <li>The class Sharpe priors are judgment calls. The book holds roughly a third in Treasuries, which helped from 2008 to 2020 and hurt in 2022.</li>
     <li>Risk aversion 2 is a portfolio-level setting. It runs at about 10% vol with today's alphas, but a fixed risk aversion lets vol drift: 9.2% in training, 10.3% in the test window, inside the 8–12% band. Adding alphas will raise it further.</li>
     <li>Reaching 10% means lowering risk aversion from 3 to 1.5, which concentrates the book. In the earlier EMA-200-only book from May 2008, the diversified λ = 3 version had a Sharpe of 1.13 at 6.7% vol, against 0.99 at λ = 1.5.</li>
-    <li>Borrowing is charged at T-bill + 0.5%, which is close to futures financing. A retail margin loan often costs 1 to 1.5% over T-bills, which would take about 0.3% a year off the return.</li>
+    <li>Borrowing is charged at T-bill + 1%, a blend of IBKR Pro's margin tiers at about $0.8M borrowed (benchmark + 1.5% to $100k, + 1% to $1M, + 0.75% above). Futures financing would be closer to T-bill + 0.5%; IBKR Lite or other brokers cost more.</li>
     <li>Leverage and margin (Reg T estimate): at the usual 1.3× gross a margin call would need the long book to fall about 70%; on the most levered month-end days (up to about 2.2× with the overlays) about 28%, against a worst 5-day loss of −8.7% in the backtest. The real limit is Reg T's 2× initial margin, which month-end overlay days would cross: the daily job shrinks the overlays to stay under 1.95× (it binds on about 2% of days and costs about 0.003 Sharpe; the backtest does not apply it). Replaying the October 2008 crash week on today's concentrated book loses about 22% at once — a drawdown risk, not a forced-sale one.</li>
-    <li>Trades are charged an estimated 1 bp (QQQ, GLD, IEF, TLT), 2 bp (sector SPDRs, EFA, EEM) or 5 bp (DBC, UUP) one way, with no market-impact model; check against real fills. The optimizer separately uses a much larger 5 bp × 48 penalty as a no-trade band: trading closer to the daily target lowered Sharpe at every looser setting tested. T-bill yield comes from ^IRX.</li>
+    <li>Trades are charged an estimated 1 bp (QQQ, GLD, IEF, TLT), 2 bp (sector SPDRs, EEM, EWJ, EWC), 3 bp (IEV, EPP) or 5 bp (DBC, UUP) one way, with no market-impact model; check against real fills. The optimizer separately uses a much larger 5 bp × 48 penalty as a no-trade band: trading closer to the daily target lowered Sharpe at every looser setting tested. T-bill yield comes from ^IRX.</li>
   </ul>
+</section>
+
+<section class="sigtab" id="signals" aria-labelledby="dd-h">
+  <h2 id="dd-h">Signal deep dive</h2>
+  <p class="note">Each alpha as the optimizer builds it: the input it reads, the scale it divides by (a vol or a trailing standard deviation), the score that results, and the score times its weight k, which is what it adds to the asset’s expected Sharpe. Values are at each close, sampled weekly; the book trades them the next day. The History toggle and chart period above apply here too.</p>
+  <div class="ddrow"><span class="lab">View</span><div class="seg" id="dd-mode" role="group" aria-label="View"></div></div>
+  <div id="dd-strategy" class="ddcharts">
+    <div class="seg" id="dd-sig" role="group" aria-label="Strategy"></div>
+    <div class="spec" id="dd-formula"></div>
+    <h3 id="dd-grid-title"></h3>
+    <div class="ddrow"><span class="lab">Show</span><div class="seg" id="dd-disp" role="group" aria-label="Show"></div><span class="lab">Sort</span><div class="seg" id="dd-sort" role="group" aria-label="Sort"></div></div>
+    <div class="minis" id="dd-grid"></div>
+    <div id="dd-heat"><div class="heatwrap"><canvas id="c-dd-heat" role="img" aria-label="Heatmap of the score by asset and date"></canvas><div class="htip" id="dd-heat-tip"></div></div><div class="hscale" id="dd-hscale"></div></div>
+    <div id="dd-ov"><div class="legend" id="dd-ov-lg"></div><p class="note">Click a name to show or hide its line (All or None for every one); click a line to select that asset for the detail below.</p><div class="chart tall"><canvas id="c-dd-ov"></canvas></div></div>
+    <h3 id="dd-detail-title"></h3>
+    <div class="tw"><table id="dd-latest"></table></div>
+    <p class="note" id="dd-detail-note"></p>
+    <div id="dd-w-in"><h3 id="dd-in-title"></h3><div class="legend" id="dd-in-lg"></div><div class="chart short"><canvas id="c-dd-in"></canvas></div></div>
+    <div id="dd-w-sc"><h3 id="dd-sc-title"></h3><div class="chart short"><canvas id="c-dd-sc"></canvas></div></div>
+    <div><h3 id="dd-z-title"></h3><div class="legend" id="dd-z-lg"></div><div class="chart short"><canvas id="c-dd-z"></canvas></div></div>
+  </div>
+  <div id="dd-asset" class="ddcharts">
+    <div class="apick" id="dd-assets"></div>
+    <div class="kpis" id="dd-akpi"></div>
+    <h3>What each strategy says now</h3>
+    <div class="tw"><table id="dd-atab"></table></div>
+    <p class="note">Values at the last date of the chart period. Click a strategy to see it across all assets.</p>
+    <div><h3>View by strategy, k × score (Sharpe units)</h3><div class="legend" id="dd-lg"></div><div class="chart"><canvas id="c-dd-view"></canvas></div></div>
+    <div class="grid2">
+      <div><h3>Price (log scale)</h3><div class="chart short"><canvas id="c-dd-px"></canvas></div></div>
+      <div><h3>Realized vol, 60 days (annualized)</h3><div class="chart short"><canvas id="c-dd-vol"></canvas></div></div>
+    </div>
+    <div><h3>Portfolio weight (share of capital)</h3><div class="chart short"><canvas id="c-dd-w"></canvas></div></div>
+  </div>
+  <p class="note" id="dd-status" role="status"></p>
 </section>
 </main>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
 <script>
 const ALL = __DATA__;
+// Page tab (#signals opens the deep dive) and the deep dive's picks, kept across history views.
+let TAB = location.hash === '#signals' ? 'signals' : 'book', rerender = null;
+const DD = { mode: 'strategy', sig: 'ewmac', asset: 'XLK', disp: 'grid', sort: 'class' };
+try { Object.assign(DD, JSON.parse(localStorage.getItem('core_multiasset.dd') || '{}')); } catch (e) {}
+// Lines hidden by the toggle legends, per chart, kept across redraws and history views.
+const LEGH = {};
+let sigLoad = null;
+function loadSignals() {
+  if (window.SIGNALS) return Promise.resolve();
+  sigLoad ??= new Promise((ok, fail) => {
+    const el = document.createElement('script'); el.src = 'signals.js';
+    el.onload = ok; el.onerror = () => { sigLoad = null; el.remove(); fail(); };
+    document.body.appendChild(el);
+  });
+  return sigLoad;
+}
 document.getElementById('updated').textContent =
   `Last updated ${ALL.updated} · prices through ${ALL.data_through}`;
 let teardown = null;
@@ -271,16 +361,20 @@ function monthly(r) {
   r.forEach((x, i) => { const k = dates[i].slice(0, 7); out.set(k, (out.get(k) ?? 1) * (1 + x)); });
   return [...out].map(([k, v]) => [k, v - 1]);
 }
-function stats(r, a = 0, b = N) {
+// Sharpe and Sortino are on returns over the T-bill (rf, aligned with r); vol and skew on returns.
+function stats(r, a = 0, b = N, rf = null) {
   const s = r.slice(a, b), n = s.length;
   const m = s.reduce((p, x) => p + x, 0) / n;
   const sd = Math.sqrt(s.reduce((p, x) => p + (x - m) ** 2, 0) / (n - 1));
-  const dn = Math.sqrt(s.reduce((p, x) => p + Math.min(x, 0) ** 2, 0) / n);
+  const e = rf ? s.map((x, i) => x - rf[a + i]) : s;
+  const me = e.reduce((p, x) => p + x, 0) / n;
+  const sde = Math.sqrt(e.reduce((p, x) => p + (x - me) ** 2, 0) / (n - 1));
+  const dn = Math.sqrt(e.reduce((p, x) => p + Math.min(x, 0) ** 2, 0) / n);
   let v = 1, pk = 1, dd = 0;
   for (const x of s) { v *= 1 + x; pk = Math.max(pk, v); dd = Math.min(dd, v / pk - 1); }
   const cagr = v ** (Y / n) - 1;
   const sk = s.reduce((p, x) => p + ((x - m) / sd) ** 3, 0) / n;
-  return { cagr, vol: sd * Math.sqrt(Y), sharpe: m / sd * Math.sqrt(Y), sortino: m / dn * Math.sqrt(Y), dd, calmar: cagr / -dd, skew: sk, total: v - 1 };
+  return { cagr, vol: sd * Math.sqrt(Y), sharpe: me / sde * Math.sqrt(Y), sortino: me / dn * Math.sqrt(Y), dd, calmar: cagr / -dd, skew: sk, total: v - 1 };
 }
 function corr(a, b) {
   const n = a.length, ma = a.reduce((p, x) => p + x, 0) / n, mb = b.reduce((p, x) => p + x, 0) / n;
@@ -307,8 +401,8 @@ function rollCorr(a, b, w) {
   return out;
 }
 
-const R = D.rets, NAV = Object.fromEntries(Object.entries(R).map(([k, v]) => [k, nav(v)]));
-const ST = Object.fromEntries(SER.map(s => [s.k, { full: stats(R[s.k]), ...Object.fromEntries(PER.map(p => [p.k, stats(R[s.k], p.a, p.b + 1)])) }]));
+const R = D.rets, RF = D.rf, XR = Object.fromEntries(Object.entries(D.rets).map(([k, v]) => [k, v.map((x, i) => x - RF[i])])), NAV = Object.fromEntries(Object.entries(R).map(([k, v]) => [k, nav(v)]));
+const ST = Object.fromEntries(SER.map(s => [s.k, { full: stats(R[s.k], 0, N, RF), ...Object.fromEntries(PER.map(p => [p.k, stats(R[s.k], p.a, p.b + 1, RF)])) }]));
 const MON = Object.fromEntries(SER.map(s => [s.k, monthly(R[s.k])]));
 const yrsTO = Object.values(D.turnover_year), avgTO = yrsTO.reduce((p, x) => p + x, 0) / (N / Y);
 const avgTD = Object.values(D.trade_days_year).reduce((p, x) => p + x, 0) / (N / Y);
@@ -382,12 +476,12 @@ function byYear(r) {
   r.forEach((x, i) => { const y = +dates[i].slice(0, 4); (o[y] ??= []).push(x); });
   return o;
 }
-const YR = Object.fromEntries(SER.map(s => [s.k, byYear(R[s.k])]));
+const YR = Object.fromEntries(SER.map(s => [s.k, byYear(R[s.k])])), RFY = byYear(RF);
 {
   let h = '<thead><tr><th>Year</th>' + SER.map(s => `<th>${s.name.split(' (')[0]}</th>`).join('') + '<th>Strategy − baseline</th><th>Strategy vol</th><th>Strategy Sharpe</th><th>Strategy max DD</th><th>Turnover</th></tr></thead><tbody>';
   for (const y of YEARS) {
     const tot = k => YR[k][y].reduce((p, x) => p * (1 + x), 1) - 1;
-    const st = stats(YR.strategy[y], 0, YR.strategy[y].length);
+    const st = stats(YR.strategy[y], 0, YR.strategy[y].length, RFY[y]);
     const partial = (y === YEARS[0] || y === YEARS[YEARS.length - 1]) ? ' *' : '';
     const diff = tot('strategy') - tot('baseline');
     h += `<tr><td>${y}${partial}</td>` + SER.map(s => { const t = tot(s.k); return `<td class="${sgn(t)}">${pct(t)}</td>`; }).join('') +
@@ -434,7 +528,7 @@ document.getElementById('costnote').textContent = `Estimated cost drag: ${pct(to
 const ROLL = (() => {
   const diff = R.strategy.map((x, i) => x - R.baseline[i]);
   return {
-    rs: Object.fromEntries(SER.map(s => [s.k, rolling(R[s.k], Y, (m, sd) => m / sd * Math.sqrt(Y))])),
+    rs: Object.fromEntries(SER.map(s => [s.k, rolling(XR[s.k], Y, (m, sd) => m / sd * Math.sqrt(Y))])),
     rv: Object.fromEntries(SER.map(s => [s.k, rolling(R[s.k], 63, (m, sd) => sd * Math.sqrt(Y))])),
     rc: { strategy: rollCorr(R.strategy, R.qqq, Y), baseline: rollCorr(R.baseline, R.qqq, Y), equal: rollCorr(R.equal, R.qqq, Y) },
     ri: { strategy: rolling(diff, Y, (m, sd) => sd > 0 ? m / sd * Math.sqrt(Y) : null) },
@@ -494,11 +588,12 @@ function legend(id, keys) {
 }
 
 function render() {
+  charts.splice(0).forEach(c => c.destroy());
+  if (TAB === 'signals') { renderDeep(); return; }
+  ddCharts.splice(0).forEach(c => c.destroy());
   const y0 = +dates[W.a].slice(0, 4), y1 = +dates[W.b].slice(0, 4);
   const YW = YEARS.filter(y => y >= y0 && y <= y1);
-  charts.splice(0).forEach(c => c.destroy());
   legend('lg-nav', SER.map(s => s.k)); legend('lg-roll', SER.map(s => s.k));
-  document.getElementById('lg-cls').innerHTML = CLS.map((c, i) => `<span style="display:inline-flex;gap:6px;align-items:center"><span class="sw box" style="background:var(${CLSC[i]})"></span>${c}</span>`).join('');
   const P = v => (v * 100).toFixed(0) + '%';
 
   const NAVW = Object.fromEntries(Object.entries(R).map(([k, r]) => { const o = new Array(N).fill(null); let v = 1; for (let i = W.a; i <= W.b; i++) o[i] = (v *= 1 + r[i]); return [k, o]; }));
@@ -534,7 +629,8 @@ function render() {
     o.plugins.tooltip.callbacks = { ...dateTip, label: c => `${c.dataset.label}: ${pct(c.parsed.y, 0)}` };
     o.interaction = { mode: 'index', intersect: false };
     const dsets = CLS.map((c, i) => ({ label: c, data: ds(null, (D.class_w[c] ?? new Array(N).fill(0)).map(v => Math.max(v, 0)), step), backgroundColor: css(CLSC[i]), borderColor: css(CLSC[i]), borderWidth: 0, fill: i === 0 ? 'origin' : '-1', pointRadius: 0 }));
-    charts.push(new Chart(document.getElementById('c-cls'), { type: 'line', data: { datasets: dsets }, options: o }));
+    const cc = new Chart(document.getElementById('c-cls'), { type: 'line', data: { datasets: dsets }, options: o });
+    charts.push(cc); toggleLegend('lg-cls', cc, 'classes', { box: true });
   }
 
   { // per-ETF bars
@@ -667,7 +763,7 @@ function renderSigHeat() {
     trend: 'Price against its 200-day EMA in units of monthly vol, squashed by tanh. Weight 0.05.',
     ewmac: 'EMA(64) minus EMA(256) in daily price vols, times Carver’s scalar, divided by 10 and capped at ±2. Weight 0.037.',
     dollar_value: 'Minus log(DXY / its 5-year mean), z-scored against its trailing 10 years: a purchasing-power proxy. Positive means the dollar is cheap. UUP only. Weight 0.10.',
-    vrp: 'One market-wide z-score (VIX² minus SPY realized variance) applied to the 12 equity ETFs only, so those rows are identical; other assets have no view. Weight 0.091.',
+    vrp: 'One market-wide z-score (VIX² minus SPY realized variance) applied to the 15 equity ETFs only, so those rows are identical; other assets have no view. Weight 0.091.',
     weight: 'The resulting position, as a share of capital, sampled weekly.',
   };
   document.getElementById('sig-note').textContent = notes[sigKey] + ' Rows are grouped by asset class; dashed lines mark the period boundaries.';
@@ -688,10 +784,221 @@ function renderSigHeat() {
 }
 sigControls();
 
+// ---- signal deep dive (Signals tab) ----
+const ddCharts = [], ddSparks = [];
+const DDC = { prior: '--c5', trend: '--c2', ewmac: '--c1', vrp: '--c3', dollar_value: '--c4' };
+const fmtOf = f => f === 'pct' ? (v => v == null || !isFinite(v) ? '–' : (v * 100).toFixed(2) + '%') : (v => v == null || !isFinite(v) ? '–' : (+v).toFixed(3));
+const f3 = v => v == null || !isFinite(v) ? '–' : (+v).toFixed(3);
+const esc = x => String(x).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+function ddLine(id, sets, yfmt, extra = {}) {
+  const o = baseOpts();
+  o.scales.y.ticks.callback = yfmt;
+  Object.assign(o.scales.y, extra.y || {});
+  o.plugins.tooltip.callbacks = { ...dateTip, label: c => `${c.dataset.label}: ${yfmt(c.parsed.y)}` };
+  const ch = new Chart(document.getElementById(id), { type: 'line', data: { datasets: sets }, options: o });
+  ddCharts.push(ch);
+  return ch;
+}
+const set = (label, data, c, w = 1.6, dash) => ({ label, data, borderColor: css(c), borderWidth: w, borderDash: dash, fill: false, pointRadius: 0 });
+const capSet = (c, J, SX) => ({ ...set(c > 0 ? 'cap' : '−cap', [{ x: SX[J[0]], y: c }, { x: SX[J[J.length - 1]], y: c }], '--muted', 1, [3, 3]), group: 'cap', glabel: '±cap' });
+// A legend whose buttons show and hide a chart's lines. Datasets sharing a `group` toggle together;
+// with four or more entries it adds All and None. Hidden lines are remembered under `key`.
+function toggleLegend(elId, ch, key, opt = {}) {
+  const hid = LEGH[key] ??= new Set(), el = document.getElementById(elId), groups = [];
+  ch.data.datasets.forEach((d, i) => { const g = d.group ?? d.label; let e = groups.find(x => x.g === g); if (!e) groups.push(e = { g, label: d.glabel ?? d.label, color: d.swatch ?? d.borderColor, idx: [] }); e.idx.push(i); });
+  if (opt.order) { const at = g => { const i = opt.order.indexOf(g); return i < 0 ? 1e9 : i; }; groups.sort((a, b) => at(a.g) - at(b.g)); }
+  const apply = () => {
+    groups.forEach(e => e.idx.forEach(i => ch.setDatasetVisibility(i, !hid.has(e.g)))); ch.update('none');
+    el.querySelectorAll('button[data-g]').forEach(b => b.setAttribute('aria-pressed', !hid.has(b.dataset.g)));
+  };
+  el.innerHTML = (groups.length >= 4 ? '<button type="button" class="lgall" data-all="1">All</button><button type="button" class="lgall" data-all="0">None</button>' : '') +
+    groups.map(e => `<button type="button" data-g="${esc(e.g)}" aria-pressed="true"${opt.bold === e.g ? ' class="sel"' : ''}><span class="sw${opt.box ? ' box' : ''}" style="background:${e.color}"></span>${esc(e.label)}${opt.suffix ? opt.suffix(e.g) : ''}</button>`).join('');
+  el.onclick = ev => {
+    const b = ev.target.closest('button'); if (!b) return;
+    if (b.dataset.all != null) { if (b.dataset.all === '1') hid.clear(); else groups.forEach(e => hid.add(e.g)); }
+    else { const g = b.dataset.g; hid.has(g) ? hid.delete(g) : hid.add(g); }
+    apply();
+  };
+  apply();
+}
+function drawSpark(cv, xs, ys, lo, hi, cap) {
+  const w = cv.clientWidth, h = cv.clientHeight; if (!w) return;
+  const dpr = window.devicePixelRatio || 1; cv.width = Math.round(w * dpr); cv.height = Math.round(h * dpr);
+  const g = cv.getContext('2d'); g.setTransform(dpr, 0, 0, dpr, 0, 0); g.clearRect(0, 0, w, h);
+  const x0 = xf[W.a], x1 = xf[W.b], X = x => (x - x0) / (x1 - x0 || 1) * w, Yp = y => h - 2 - (y - lo) / (hi - lo || 1) * (h - 4);
+  const z = Yp(0);
+  if (cap != null) { g.strokeStyle = css('--grid'); g.setLineDash([2, 2]); for (const c of [cap, -cap]) { g.beginPath(); g.moveTo(0, Yp(c)); g.lineTo(w, Yp(c)); g.stroke(); } g.setLineDash([]); }
+  const pts = xs.map((x, i) => [x, ys[i]]).filter(p => p[1] != null);
+  if (!pts.length) return;
+  const path = () => { g.beginPath(); g.moveTo(X(pts[0][0]), z); for (const [x, y] of pts) g.lineTo(X(x), Yp(y)); g.lineTo(X(pts[pts.length - 1][0]), z); g.closePath(); };
+  for (const [clip, col] of [[[0, 0, w, z], '--pos-bg'], [[0, z, w, h - z], '--neg-bg']]) { g.save(); g.beginPath(); g.rect(...clip); g.clip(); path(); g.fillStyle = `rgba(${css(col)},.35)`; g.fill(); g.restore(); }
+  g.strokeStyle = css('--muted'); g.lineWidth = 1; g.beginPath(); g.moveTo(0, z); g.lineTo(w, z); g.stroke();
+  g.strokeStyle = css('--fg'); g.lineWidth = 1.1; g.beginPath(); pts.forEach(([x, y], i) => i ? g.lineTo(X(x), Yp(y)) : g.moveTo(X(x), Yp(y))); g.stroke();
+}
+function segButtons(id, items, cur, onpick) {
+  const el = document.getElementById(id);
+  el.innerHTML = items.map(([k, l]) => `<button type="button" data-k="${esc(k)}" aria-pressed="${k === cur}">${esc(l)}</button>`).join('');
+  el.onclick = e => { const b = e.target.closest('button'); if (b) onpick(b.dataset.k); };
+}
+function renderDeep() {
+  ddCharts.splice(0).forEach(c => c.destroy()); ddSparks.length = 0;
+  const st = document.getElementById('dd-status');
+  if (!window.SIGNALS) {
+    st.textContent = 'Loading signal data…';
+    loadSignals().then(() => { if (!dead && TAB === 'signals') renderDeep(); })
+      .catch(() => { st.textContent = 'Could not load signals.js, which should sit beside this page.'; });
+    return;
+  }
+  const S = window.SIGNALS[D.run];
+  if (!S) { st.textContent = 'No signal data for this history view.'; return; }
+  st.textContent = '';
+  S._x ??= S.dates.map(d => { const [y, m, dd] = d.split('-').map(Number); return y + (m - 1) / 12 + (dd - 1) / 365; });
+  const SX = S._x, J = [];
+  SX.forEach((x, j) => { if (x >= xf[W.a] - 1e-9 && x <= xf[W.b] + 1e-9) J.push(j); });
+  if (!J.length) { st.textContent = 'The chart period is shorter than a week of signal samples.'; return; }
+  const keys = S.order.filter(k => S.signals[k]);
+  if (!keys.includes(DD.sig)) DD.sig = keys.includes('ewmac') ? 'ewmac' : keys[0];
+  if (!S.assets.includes(DD.asset)) DD.asset = S.assets[0];
+  try { localStorage.setItem('core_multiasset.dd', JSON.stringify(DD)); } catch (e) {}
+  segButtons('dd-mode', [['strategy', 'By strategy'], ['asset', 'By asset']], DD.mode, k => { DD.mode = k; renderDeep(); });
+  document.getElementById('dd-strategy').style.display = DD.mode === 'strategy' ? '' : 'none';
+  document.getElementById('dd-asset').style.display = DD.mode === 'asset' ? '' : 'none';
+  const pts = arr => arr ? J.filter(j => arr[j] != null).map(j => ({ x: SX[j], y: arr[j] })) : [];
+  const last = arr => { if (!arr) return null; for (let i = J.length - 1; i >= 0; i--) if (arr[J[i]] != null) return [J[i], arr[J[i]]]; return null; };
+  const partOf = (sg, part, t) => !sg[part] ? null : sg.market ? (sg.score[t] ? sg[part].v : null) : sg[part].v[t] || null;
+  const P = v => v == null || !isFinite(v) ? '–' : (v * 100).toFixed(1) + '%';
+  if (DD.mode === 'strategy') {
+    const sg = S.signals[DD.sig];
+    segButtons('dd-sig', keys.map(k => [k, S.signals[k].label]), DD.sig, k => { DD.sig = k; renderDeep(); });
+    const withView = S.assets.filter(t => sg.score[t]);
+    if (!withView.includes(DD.asset)) DD.asset = withView[0];
+    document.getElementById('dd-formula').textContent = [
+      sg.input ? `input  = ${sg.input.label}` : null, sg.scale ? `scale  = ${sg.scale.label}` : null,
+      sg.formula, `k      = ${sg.k}   (score unit: ${sg.unit})`].filter(Boolean).join('\n');
+    let lo = 0, hi = 0;
+    if (sg.cap != null) { lo = -sg.cap * 1.05; hi = sg.cap * 1.05; }
+    else { for (const t of withView) for (const j of J) { const v = sg.score[t][j]; if (v != null) { lo = Math.min(lo, v); hi = Math.max(hi, v); } } const m = (hi - lo) * 0.08 || 0.1; lo -= m; hi += m; }
+    const lastOf = t => { const l = last(sg.score[t]); return l ? l[1] : null; };
+    const order = withView.slice();
+    if (DD.sort !== 'class') order.sort((a, b) => { const x = lastOf(a), y = lastOf(b); if (x == null) return 1; if (y == null) return -1; return DD.sort === 'desc' ? y - x : x - y; });
+    segButtons('dd-disp', [['grid', 'Separate charts'], ['heat', 'Heatmap'], ['overlay', 'Overlay']], DD.disp, k => { DD.disp = k; renderDeep(); });
+    segButtons('dd-sort', [['class', 'Asset class'], ['desc', 'Latest score, high to low'], ['asc', 'Low to high']], DD.sort, k => { DD.sort = k; renderDeep(); });
+    const asOf = S.dates[J[J.length - 1]];
+    document.getElementById('dd-grid-title').textContent = `${sg.label}: score by asset to ${asOf}${sg.cap != null ? `, capped at ±${sg.cap}` : ''}. Click an asset for its detail below.`;
+    for (const [id, k] of [['dd-grid', 'grid'], ['dd-heat', 'heat'], ['dd-ov', 'overlay']]) document.getElementById(id).style.display = DD.disp === k ? '' : 'none';
+    const pick = t => { DD.asset = t; renderDeep(); };
+    if (DD.disp === 'grid') {
+      const grid = document.getElementById('dd-grid');
+      grid.innerHTML = order.map(t => { const v = lastOf(t); return `<button type="button" class="mini" data-t="${esc(t)}" aria-pressed="${t === DD.asset}"><span class="top"><b>${esc(t)}</b><span class="${sgn(v)}">${f3(v)}</span></span><canvas aria-hidden="true"></canvas></button>`; }).join('');
+      grid.onclick = e => { const b = e.target.closest('.mini'); if (b) pick(b.dataset.t); };
+      grid.querySelectorAll('.mini').forEach(b => { const t = b.dataset.t, cv = b.querySelector('canvas'); const f = () => drawSpark(cv, J.map(j => SX[j]), J.map(j => sg.score[t][j]), lo, hi, sg.cap); ddSparks.push(f); f(); });
+    } else if (DD.disp === 'heat') {
+      let hs = sg.cap ?? 0;
+      if (!hs) for (const t of order) for (const j of J) { const v = sg.score[t][j]; if (v != null) hs = Math.max(hs, Math.abs(v)); }
+      hs = hs || 1;
+      const sc = { lo: -hs, hi: hs }, cv = document.getElementById('c-dd-heat'), tip = document.getElementById('dd-heat-tip');
+      const left = 52, right = 64, top = 4, bottom = 22, rowH = 16;
+      let geo = null;
+      const draw = () => {
+        const Wd = cv.parentElement.clientWidth; if (!Wd) return;
+        const H = top + order.length * rowH + bottom, dpr = window.devicePixelRatio || 1;
+        cv.width = Math.round(Wd * dpr); cv.height = Math.round(H * dpr); cv.style.height = H + 'px';
+        const g = cv.getContext('2d'); g.setTransform(dpr, 0, 0, dpr, 0, 0); g.clearRect(0, 0, Wd, H);
+        const pw = Wd - left - right, cw = pw / J.length, x0 = SX[J[0]], x1 = SX[J[J.length - 1]] + 1e-9;
+        g.font = '11px ' + css('--mono'); g.textBaseline = 'middle';
+        order.forEach((t, i) => {
+          const y = top + i * rowH, vals = sg.score[t];
+          J.forEach((j, c) => { const col = sigColor(vals[j], sc); if (!col) return; g.fillStyle = col; g.fillRect(left + c * cw, y, Math.ceil(cw + 0.5), rowH - 1); });
+          g.fillStyle = css('--fg'); g.textAlign = 'right'; g.font = (t === DD.asset ? '600 ' : '') + '11px ' + css('--mono'); g.fillText(t, left - 6, y + rowH / 2);
+          const v = lastOf(t); g.textAlign = 'left'; g.font = '11px ' + css('--mono'); g.fillStyle = v > 0 ? css('--pos') : v < 0 ? css('--neg') : css('--muted'); g.fillText(f3(v), left + pw + 8, y + rowH / 2);
+          if (t === DD.asset) { g.strokeStyle = css('--fg'); g.lineWidth = 1.2; g.strokeRect(left + 0.5, y + 0.5, pw - 1, rowH - 2); }
+        });
+        const tk = xTicks(); g.textAlign = 'center'; g.fillStyle = css('--muted');
+        for (let v = Math.ceil(x0 / tk.stepSize) * tk.stepSize; v <= x1; v += tk.stepSize) { const lab = tk.callback(+v.toFixed(6)); if (lab === '') continue; g.fillText(String(lab), left + (v - x0) / (x1 - x0) * pw, H - 9); }
+        for (const [i] of MARKS) { if (xf[i] < x0 || xf[i] > x1) continue; const px = left + (xf[i] - x0) / (x1 - x0) * pw; g.strokeStyle = css('--fg'); g.setLineDash([3, 3]); g.beginPath(); g.moveTo(px, top); g.lineTo(px, H - bottom); g.stroke(); g.setLineDash([]); }
+        geo = { pw, cw };
+      };
+      const hit = e => { if (!geo) return null; const r = cv.getBoundingClientRect(), x = e.clientX - r.left, y = e.clientY - r.top; const c = Math.floor((x - left) / geo.cw), i = Math.floor((y - top) / rowH); return c >= 0 && c < J.length && i >= 0 && i < order.length ? { c, i, x, y, r } : null; };
+      cv.onmousemove = e => { const h = hit(e); if (!h) { tip.style.display = 'none'; return; } const j = J[h.c], t = order[h.i], v = sg.score[t][j]; tip.innerHTML = `${S.dates[j]} · <b>${esc(t)}</b><br>score ${f3(v)} · view ${f3(v == null ? null : v * sg.k)}`; tip.style.display = 'block'; tip.style.left = Math.min(h.x + 12, h.r.width - 170) + 'px'; tip.style.top = (h.y + 12) + 'px'; };
+      cv.onmouseleave = () => { tip.style.display = 'none'; };
+      cv.onclick = e => { const h = hit(e); if (h) pick(order[h.i]); };
+      ddSparks.push(draw); draw();
+      const grad = `linear-gradient(90deg, rgba(${css('--neg-bg')},.9), rgba(${css('--neg-bg')},.04) 50%, rgba(${css('--pos-bg')},.04) 50%, rgba(${css('--pos-bg')},.9))`;
+      document.getElementById('dd-hscale').innerHTML = `<span>${f3(-hs)}</span><span class="bar" style="background:${grad}"></span><span>${f3(hs)}</span><span>score; right-hand column is the latest value; rows follow the sort</span>`;
+    } else {
+      const colOf = t => css(CLSC[CLS.indexOf(D.asset_class[t])] || '--s2');
+      const sets = order.filter(t => t !== DD.asset).map(t => ({ label: t, data: pts(sg.score[t]), borderColor: colOf(t) + '99', borderWidth: 1, fill: false, pointRadius: 0 }));
+      if (sg.score[DD.asset]) sets.push({ label: DD.asset, data: pts(sg.score[DD.asset]), borderColor: css('--fg'), borderWidth: 2.4, fill: false, pointRadius: 0 });
+      if (sg.cap != null) for (const c of [sg.cap, -sg.cap]) sets.push(capSet(c, J, SX));
+      const ch = ddLine('c-dd-ov', sets, f3, sg.cap != null ? { y: { min: -sg.cap * 1.1, max: sg.cap * 1.1 } } : {});
+      ch.options.interaction = { mode: 'nearest', axis: 'xy', intersect: false };
+      ch.options.onClick = (e, els) => { const d = els[0] && ch.data.datasets[els[0].datasetIndex]; if (d && order.includes(d.label)) pick(d.label); };
+      ch.options.onHover = (e, els) => { e.native.target.style.cursor = els.some(x => order.includes(ch.data.datasets[x.datasetIndex].label)) ? 'pointer' : 'default'; };
+      toggleLegend('dd-ov-lg', ch, 'overlay', { order: [...order, 'cap'], bold: DD.asset,
+        suffix: g => { if (!order.includes(g)) return ''; const v = lastOf(g); return ` <span class="${sgn(v)}" style="font-family:var(--mono);font-size:12px">${f3(v)}</span>`; } });
+    }
+    const t = DD.asset, inA = partOf(sg, 'input', t), scA = partOf(sg, 'scale', t), zA = sg.score[t];
+    const fi = fmtOf(sg.input?.fmt), fs = fmtOf(sg.scale?.fmt);
+    document.getElementById('dd-detail-title').textContent = `${sg.label} · ${t}`;
+    const lz = last(zA), j = lz ? lz[0] : null;
+    document.getElementById('dd-latest').innerHTML = '<thead><tr><th>As of</th><th>Input</th><th>Scale</th><th>Score</th><th>k</th><th>View, k × score</th></tr></thead><tbody>' +
+      (j == null ? '<tr><td colspan="6">no view in this period</td></tr>' : `<tr><td>${S.dates[j]}</td><td>${inA ? fi(inA[j]) : '–'}</td><td>${scA ? fs(scA[j]) : '–'}</td><td class="${sgn(zA[j])}">${f3(zA[j])}</td><td>${sg.k}</td><td class="${sgn(zA[j])}">${f3(zA[j] * sg.k)}</td></tr>`) + '</tbody>';
+    document.getElementById('dd-detail-note').textContent = sg.market ? 'The input and scale are market-wide: every asset with a view gets the same score.' : (!inA ? 'This asset’s score is a fixed judgment prior: there is no input series behind it.' : '');
+    document.getElementById('dd-w-in').style.display = inA ? '' : 'none';
+    document.getElementById('dd-w-sc').style.display = scA ? '' : 'none';
+    if (inA) {
+      document.getElementById('dd-in-title').textContent = `Input: ${sg.input.label}`;
+      const sets = [set('input', pts(inA), DDC[DD.sig] || '--s1')];
+      if (sg.input.mean) sets.push(set(sg.input.mean_label, pts(sg.input.mean), '--muted', 1.2, [5, 4]));
+      const ci = ddLine('c-dd-in', sets, fi);
+      if (sets.length > 1) toggleLegend('dd-in-lg', ci, 'input'); else document.getElementById('dd-in-lg').innerHTML = '';
+    }
+    if (scA) { document.getElementById('dd-sc-title').textContent = `Scale: ${sg.scale.label}`; ddLine('c-dd-sc', [set('scale', pts(scA), '--s3')], fs); }
+    document.getElementById('dd-z-title').textContent = `Score (${sg.unit})${sg.cap != null ? `, capped at ±${sg.cap}` : ''}; the view adds k × score = ${sg.k} × score to expected Sharpe`;
+    const zs = [set('score', pts(zA), '--fg', 1.6)];
+    if (sg.cap != null && J.length) for (const c of [sg.cap, -sg.cap]) zs.push(capSet(c, J, SX));
+    const cz = ddLine('c-dd-z', zs, f3, sg.cap != null ? { y: { min: -sg.cap * 1.1, max: sg.cap * 1.1 } } : {});
+    if (zs.length > 1) toggleLegend('dd-z-lg', cz, 'score'); else document.getElementById('dd-z-lg').innerHTML = '';
+  } else {
+    const t = DD.asset, cls = [...new Set(S.assets.map(a => D.asset_class[a]))];
+    const pick = document.getElementById('dd-assets');
+    pick.innerHTML = cls.map(c => `<div class="agrp"><span class="lab">${esc(c)}</span><div class="seg">${S.assets.filter(a => D.asset_class[a] === c).map(a => `<button type="button" data-t="${esc(a)}" aria-pressed="${a === t}">${esc(a)}</button>`).join('')}</div></div>`).join('');
+    pick.onclick = e => { const b = e.target.closest('button'); if (b) { DD.asset = b.dataset.t; renderDeep(); } };
+    const lp = last(S.price[t]), lv = last(S.vol[t]), lt = last(S.total[t]), lw = last(S.weight[t]);
+    document.getElementById('dd-akpi').innerHTML = [
+      ['Price', lp ? (+lp[1]).toFixed(2) : '–', lp ? S.dates[lp[0]] : ''], ['Vol, 60 days', P(lv?.[1]), 'annualized'],
+      ['Total view', f3(lt?.[1]), 'expected Sharpe, prior + alphas'], ['Weight', P(lw?.[1]), 'share of capital']]
+      .map(([a, b, c]) => `<div class="kpi"><span class="k">${a}</span><span class="v">${b}</span><span class="s">${esc(c)}</span></div>`).join('');
+    let h = '<thead><tr><th>Strategy</th><th>Input</th><th>Scale</th><th>Score</th><th>k</th><th>View, k × score</th></tr></thead><tbody>';
+    const lines = [];
+    for (const k of keys) {
+      const sg = S.signals[k], zA = sg.score[t], inA = partOf(sg, 'input', t), scA = partOf(sg, 'scale', t);
+      const kk = k === 'prior' ? 1 : sg.k, l = last(zA);
+      if (zA) lines.push(set(sg.label, pts(zA.map(v => v == null ? null : v * kk)), DDC[k] || '--s2', 1.5));
+      if (!l) { h += `<tr data-k="${esc(k)}" tabindex="0"><td>${esc(sg.label)}</td><td colspan="5" style="text-align:left;color:var(--muted)">no view on ${esc(t)}</td></tr>`; continue; }
+      const j = l[0];
+      h += `<tr data-k="${esc(k)}" tabindex="0"><td>${esc(sg.label)}</td><td>${inA ? fmtOf(sg.input.fmt)(inA[j]) : '–'}</td><td>${scA ? fmtOf(sg.scale.fmt)(scA[j]) : '–'}</td><td class="${sgn(zA[j])}">${f3(zA[j])}</td><td>${kk}</td><td class="${sgn(zA[j])}">${f3(zA[j] * kk)}</td></tr>`;
+    }
+    h += `<tr class="hl"><td>Total view</td><td></td><td></td><td></td><td></td><td class="${sgn(lt?.[1])}">${f3(lt?.[1])}</td></tr>`;
+    const tab = document.getElementById('dd-atab');
+    tab.innerHTML = h + '</tbody>';
+    const go = e => { const r = e.target.closest('tr[data-k]'); if (r) { DD.mode = 'strategy'; DD.sig = r.dataset.k; renderDeep(); } };
+    tab.onclick = go; tab.onkeydown = e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); go(e); } };
+    lines.push(set('Total view', pts(S.total[t]), '--fg', 2.2));
+    toggleLegend('dd-lg', ddLine('c-dd-view', lines, f3), 'asset-view');
+    const logTick = v => { const m = v / 10 ** Math.floor(Math.log10(v)); return [1, 1.5, 2, 3, 5, 7].some(q => Math.abs(m - q) < 1e-6) ? (+v).toPrecision(2) * 1 : ''; };
+    ddLine('c-dd-px', [set(t, pts(S.price[t]), '--s1')], v => (+v).toFixed(2), { y: { type: 'logarithmic', ticks: { color: css('--muted'), callback: logTick } } });
+    ddLine('c-dd-vol', [set('60-day vol', pts(S.vol[t]), '--s3')], v => P(v));
+    ddLine('c-dd-w', [set('weight', pts(S.weight[t]), '--s1')], v => P(v), { y: { min: 0 } });
+  }
+}
+{ const ro = new ResizeObserver(() => ddSparks.forEach(f => f())); ro.observe(document.getElementById('dd-grid')); ro.observe(document.getElementById('dd-heat')); observers.push(ro); }
+rerender = () => render();
+
 function renderWinStats() {
   const cols = [['CAGR', 'cagr', pct], ['Total', 'total', pct], ['Volatility', 'vol', pct], ['Sharpe', 'sharpe', num], ['Max drawdown', 'dd', pct], ['Calmar', 'calmar', num]];
   let h = '<thead><tr><th>Chart period</th>' + cols.map(c => `<th>${c[0]}</th>`).join('') + '</tr></thead><tbody>';
-  for (const s of SER) { const st = stats(R[s.k], W.a, W.b + 1); h += `<tr${s.k === 'strategy' ? ' class="hl"' : ''}><td>${s.name}</td>` + cols.map(([, k, f]) => `<td class="${k === 'total' || k === 'cagr' ? sgn(st[k]) : ''}">${f(st[k])}</td>`).join('') + '</tr>'; }
+  for (const s of SER) { const st = stats(R[s.k], W.a, W.b + 1, RF); h += `<tr${s.k === 'strategy' ? ' class="hl"' : ''}><td>${s.name}</td>` + cols.map(([, k, f]) => `<td class="${k === 'total' || k === 'cagr' ? sgn(st[k]) : ''}">${f(st[k])}</td>`).join('') + '</tr>'; }
   document.getElementById('winstats').innerHTML = h + '</tbody>';
 }
 const MIN_SPAN = 5;  // short enough for a young production period
@@ -727,8 +1034,23 @@ setWin(0, N - 1);
 const mq = matchMedia('(prefers-color-scheme: dark)');
 mq.addEventListener?.('change', render, { signal: ac.signal });
 const mo = new MutationObserver(render); mo.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] }); observers.push(mo);
-teardown = () => { dead = true; ac.abort(); observers.forEach(o => o.disconnect()); charts.splice(0).forEach(c => c.destroy()); Chart.unregister(splitPlugin); };
+teardown = () => { dead = true; ac.abort(); observers.forEach(o => o.disconnect()); charts.splice(0).forEach(c => c.destroy()); ddCharts.splice(0).forEach(c => c.destroy()); Chart.unregister(splitPlugin); };
 }
+
+// ---- page tabs ----
+function setTab(t) {
+  TAB = t === 'signals' ? 'signals' : 'book';
+  document.querySelector('main').dataset.tab = TAB;
+  document.querySelectorAll('#tabs button').forEach(b => b.setAttribute('aria-selected', b.dataset.tab === TAB));
+  if (rerender) rerender();
+}
+document.getElementById('tabs').onclick = e => {
+  const b = e.target.closest('button'); if (!b) return;
+  location.hash = b.dataset.tab === 'signals' ? 'signals' : 'backtest';
+};
+addEventListener('hashchange', () => setTab(location.hash === '#signals' ? 'signals' : 'book'));
+document.querySelector('main').dataset.tab = TAB;
+document.querySelectorAll('#tabs button').forEach(b => b.setAttribute('aria-selected', b.dataset.tab === TAB));
 
 // ---- history toggle and proxy table (independent of the view) ----
 {

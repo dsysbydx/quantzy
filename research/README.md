@@ -14,9 +14,53 @@ uv run python research/<script>.py
 Most write their conclusion into a **Result** paragraph at the top of the docstring. Studies
 import one another from this directory, so run them as files (`python research/x.py`).
 
-Conventions they share: Sharpe is return over vol with no cash deduction; IC is tested on
+Conventions they share: Sharpe is return over vol with no cash deduction (until 2026-12-18;
+new studies measure it over the T-bill: `sharpe_ratio(r, rf)` or `compare(..., rf=...)` with
+the T-bill sleeve's daily return, since the old convention flatters books that hold more
+cash or borrow less); IC is tested on
 next-day returns over trailing vol with 47-day interleaved folds and Newey-West t-stats;
 candidates are pre-specified before they are run and judged with `PORTFOLIO` held fixed.
+
+From 2026-12-20 a candidate is judged on two splits. **Chronological** (train 2008-09-10 ..
+2017-07-25, test 2017-07-26 .. 2026-10-30) asks whether an edge survives a new regime and
+shows decay. **Interleaved** asks whether it rests on one event: `fold_sharpe(r, rf)` deals
+47-day blocks to two folds (a prime length, so blocks do not line up with month-ends,
+auctions or quarters, which the overlays trade), and `paired_blocks(variant, saved, rf)`
+cuts the vol-matched daily difference into 47-day blocks. Fold Sharpes are noisy on their
+own (the saved book: 1.10 and 1.33), so judge the difference between runs, never one run's
+folds.
+
+**From 2026-12-31 the rule is `adoption_check(variant, saved, rf)`**
+(`quantzy/research/adoption.py`), not hand-coded per study; print it with `format_check`.
+The period dates live in `quantzy.config` (`EVAL_START`, `TRAIN_END`, `TEST_START`,
+`TEST_END`, `PRODUCTION_START`). What changed, and why:
+
+* **Production is never judged.** Every statistic stops at `TEST_END`; later days are
+  reported as `d_production`. Studies before this ran the full Sharpe, folds and blocks to
+  the latest data, so the Nov-Dec 2026 drawdown entered decisions.
+* **The block t alone** (>= 1.5) decides the interleaved check. "Or win share >= 55%" let the
+  looser test decide: with ~98 blocks, 55% is only z ~ 1.0 under no effect.
+* **Several candidates raise the bar.** Pass `n_variants` = the candidates pre-specified (not
+  the sensitivities printed "not as a choice"); the t needed rises (Sidak) to keep the
+  one-candidate false-positive rate: 1.5 at one, 2.0 at three, 2.5 at twelve.
+* **Without the best year**, not only the best block, must stay positive.
+* **Power is reported.** `gain` (the vol-matched Sharpe gain) with `se_gain`, `ci95` and `mde`,
+  the gain the rule would catch 80% of the time. Over 2008-26 the MDE is ~0.1 Sharpe for an
+  alpha and ~0.03 for a small overlay: below it, a "fail" is inconclusive, so say so.
+* **Two rules, chosen before the run.** `rule="alpha"`: full gain >= +0.02, train and test not
+  lower, both folds up, block t, without best block and best year positive, max drawdown no
+  worse by more than 1.5 points. `rule="no_harm"`, for a change argued from principle (a
+  universe split, an input timing fix): block t >= -1, neither half lower by more than 0.02,
+  the same drawdown limit.
+* **Every candidate is logged** to `research/trials.csv` (pass `study=` and `name=`), so the
+  number of trials is known; `deflated_sharpe` turns it into a hurdle for the book's own
+  Sharpe. The log starts 2026-12-31: before it, ~117 studies and perhaps ~350 candidates.
+* **`rf` has no default** in `compare`, `summarize`, `yearly`, `fold_sharpe` and
+  `paired_blocks`. Pass the T-bill (`tbill_returns`); `rf=0.0` only to reproduce an old
+  study. Old records calling them without it will not run unchanged (check out their commit).
+
+The test half has now been looked at by every study since 2026-11-03: it is a validation
+set, not a holdout. Only production is out of sample.
 
 ## Exploring a new signal
 
@@ -48,7 +92,8 @@ the return-unit signals), NaN until each asset has warmed up. In order:
    both; a gain only on all dates is fitting the tails it can see.
 4. **Book.** Put the chosen treatment into the signal (a `cap` field, as `EwmacTrend` and
    `VarianceRiskPremium` have), add it to `core.build(alphas={**core.ALPHAS, ...})` with
-   `PORTFOLIO` fixed, and judge the Sharpe it adds, train and test halves separately.
+   `PORTFOLIO` fixed, and judge it with `adoption_check(variant, saved, rf, study=...,
+   name=..., n_variants=...)` (`research_ablation.py` is a worked example).
 
 `research_tail_treatment.py` is the worked example, run on the four alphas in the saved book.
 
@@ -157,3 +202,30 @@ A step back over all the studies, and what the framework may have cost them, is 
 | `research_insider_value` | Follow-up: the flipped dollar NPR (insider dollar selling bullish), new windows, buy / sell legs, ex-top-50 sellers, vs the market's price state; that price state on the S&P 1953-2005 | First run was typo filings (an AMD sale at $2.1e16; top 10 trades 96% of sale dollars); clean: flip held-out t 2.8 at 63d, 5/5 periods, carried by the buy leg, but +0.68 with price z (R^2 0.5 with momentum); book 1.39-1.41 vs 1.43; price z fails out of sample (t 0.6) | No | c7918a8 |
 | `research_exposure_controls` | After 2026-11-05 (-4.41%, 125% equities): equity class caps (<=100% / 85% of capital, <=70% of book; new `GroupCap`) and a VIXY hedge armed by equity exposure (E > 100%, or 0.10 x (E - 0.75)) | No variant passes the tail rule on actual prices: the book exceeded 100% equities only in 2026, so earlier drawdowns are unchanged; Sharpe 1.398-1.409 vs 1.399; 2026-11-05 -3.0% to -3.6% vs -4.4% at a 2026 cost of 0.6-3.7 points; proxy history: caps lift Sharpe (C2 1.32 vs 1.30) and cut worst 5 days (-10.6% vs -12.9%) C3 + H2 1.410 (test 1.411), 2026-11-05 -2.9%, 2026 cost 2.7 points; caps at 80% / 90% of the book bind only in 2026 | Yes: H2 alone (`vix_hedge` exposure part, user's call 2026-11-07); no cap | c7918a8 |
 | `research_class_floors` | Minimum holdings per class (`GroupFloor`, `min_group`): every class >= 5% / 10%, Treasuries and gold >= 5% / 10%, defensive classes >= 20% together; with the H2 hedge | Not adopted: only all >= 10% passes (proxy max DD -19.5% vs -21.2%, worst 5d -10.9% vs -12.9%) by holding less equity, 0.5 points of return a year; vol-matched it equals the saved book since 2008; no variant cushions SPY's worst days (-0.88% to -0.90%); 2026-11-05 -2.9% to -3.1% vs -3.2% | No | c7918a8 |
+| `research_dbc_prior` | DBC Sharpe prior 0.15 (saved) vs 0.09 (GSCI since 1984) and 0, after the 2026-11-06 shift into DBC | Train 1.418 / 1.412 / 1.402, test 1.475 / 1.476 / 1.475 (0 / 0.09 / saved), all t < 1.6; DBC averaged 0.1% / 1.2% of NAV, so the prior rarely binds; history 1.199 vs 1.224; today DBC 7.7% / 10.4% / 14.8% | DBC 0.09 (user's call; 0 also passed) | c9bc06a |
+| `research_gold_prior` | GLD Sharpe prior 0.20 (saved) vs 0.10 (and 0, reference): the weakest prior on economics | 0.10 fails: train 1.307 vs 1.412, test 1.390 vs 1.476 (t -1.6 / -2.0); GLD 13-14% of NAV -> 5-6%, the covariance alone does not hold it; helped in the GFC, not covid or 2022; history level (1.159 vs 1.192) | No (keep 0.20) | eb61372 |
+| `research_commodity_carry` | Crude futures carry (EIA WTI contracts 1 and 4, 1985-2024) as DBC's time-varying prior (half way to 0.55 x carry / 0.20) or a z tilt | No IC: GSCI 1-day +0.001, 63-day -0.083 (since 2005 -0.151, t -1.8, wrong sign); book 1.154 vs 1.165 (test 1.060 vs 1.089); saved book held DBC at 0.2% on average in 2008-24 | No | 71120fb |
+| `research_vix_buy` | Buy SPY when the VIX is high, neutral otherwise: VIX >= 20 / 25 / 30 / 35 / 40, flat or sized min(1, th / VIX); standalone 1993 on, and on top of the book at 0.10x / 0.25x | Fails: forward 63-day SPY return is higher (+6.5% at VIX 30-40 vs +1.9% below 15) but risk rises faster: standalone Sharpe 0.15-0.37 vs SPY always 0.50; book 1.21-1.37 vs 1.38, none up in either half, every variant deepens max DD and the 2020 crash; an always-on SPY control ties the best rule; the VRP already covers this | No | 71120fb |
+| `research_risk_caps` | After the Nov-Dec 2026 drawdown: equity-sleeve ex-ante vol cap (10% / 12%) and XLE + DBC energy cap (20% / 25% of capital), alone and combined; Sharpe over T-bills | V12+E25 passes narrowly: 1.218 vs 1.213 (test 1.195 vs 1.216), max DD -13.5% vs -15.2%, since 2022 0.69 vs 0.66, current drawdown -7.4% vs -9.4%; the vol cap alone costs test Sharpe and does not de-lever, the energy cap alone is free but moves no tail | No: variants designed from current positioning and the book's own percentiles; retested as uniform rules in `research_uniform_risk_caps` | 71120fb |
+| `research_uniform_risk_caps` | Uniform risk caps fixed from principle: every position's stand-alone vol <= 2.5% (a quarter of 10% book vol), book ex-ante vol <= 12%, both; Sharpe over T-bills | None passes: P 1.157 vs 1.213 (test 1.089), eff N 9.4 vs 7.1, tail barely moves; B 1.196 (test 1.184), de-levers to 1.18x in high vol, max DD -13.9% vs -15.2% but proxy flat; P+B 1.163 | No; concentration is paid for, the lever is the return model | 71120fb |
+| `research_drawdown_bounce` | Drawdown bounce: score 0.5 / 1 / 2 at drawdown from the 1-year high >= 0.5 / 1 / 2 five-year vols, in mu at k 0.16 (trend-matched) and 0.08, all ETFs or equities; A 0.75 check | Fails: IC ~0 (21d -0.006, t -0.15); equities' forward return rises with depth but so does vol; book 1.07-1.14 vs 1.21 over T-bills, both halves and proxy lower, max DD -17% to -21% vs -15%, 2020 +7-12% vs +18% (buys the knife) | No; closes drawdown-conditioned timing (with `research_rebound`, `research_vix_buy`) | 71120fb |
+| `research_tips_intl_bonds` | Add TIP (prior 0.20) and USD-hedged non-US bonds BNDX (0.25), argued priors; TIP 2008-09 on, BNDX 2014-12 on (PFORX-spliced history as a check) | Neither: + TIP 1.213 vs 1.213 at 2.1% of NAV; + BNDX 0.973 vs 0.980 at 4.2%; both 0.967; the same trade as IEF at lower vol, both fell in 2022 | No | 71120fb |
+| `research_factor_exposure` | Diagnostic: the book, core, equity sleeve and priors-only baseline regressed on FF5 + MOM, AQR BAB, QMJ and timely HML (daily, NW t), with the non-equity sleeves as controls | Already low beta (equity sleeve 0.43 market beta at 71% of NAV; BAB +0.10 train, +0.16 since 2022, from the priors), mildly value (HML +0.08, +0.19 since 2022: energy), momentum +0.09 (trend), junk since 2022 (QMJ -0.13); alpha net of factors +5.6% (t 4.1), +1.5% since 2022 | — (diagnostic; quality the candidate for a sleeve, not low beta or value) | 933e5a2 |
+| `research_quality` | AQR QMJ long-short sleeve at 3% / 5% vol, net of 1.5% a year; QUAL minus beta x SPY (tradable check); QUAL as an asset at priors 0.30 and 0.335 (factor-derived) | QMJ 3% passes on paper: 1.405 vs 1.258 (to 2026-09), proxy 1.255 vs 1.070, max DD -13.6% vs -15.2%, a hedge (corr -0.31, up in 9 of the book's 10 worst months) but all in train (test +0.03, since 2022 -0.03, lost 2023-26); QUAL-SPY corr 0.20 with QMJ, lowers the book; QUAL never held at 0.30, hurts at 0.335 | No: not tradable with ETFs; would need a long-short stock book | 933e5a2 |
+| `research_rescore_blocks` | Re-score recent candidates with interleaved 47-day folds and paired blocks (`fold_sharpe`, `paired_blocks`) beside the chronological split | V12+E25 flips to fail: fold 0 -0.053, gain gone without its best block, best year 2026 (the energy cap in the current drawdown); E25 +14 bp/yr, all from 2026; QMJ 3% the one robust pass (both folds, t 1.57, 58% of blocks, +109 bp/yr without its best block) though fading in time order; the rest fail both ways | — (method; no verdict changes to adopted) | 933e5a2 |
+| `research_forced_flows` | Forced flows: Russell reconstitution (IWM, IWM - SPY, 26 June events, windows -10..+10) and vol-control deleveraging (exposure min(1.5, 10% / max EWMA vol), its day-ahead flow predicting the S&P's next day; 1957-92 placebo; SPY overlay at 0.25x) | Both fail: reconstitution day IWM - SPY +0.36% (t 1.8) in 2000-12, -0.03% since; vol-control flow t 0.8 since 2008, the placebo as large, the day after deleveraging +17.7 bp (rebound, not pressure); overlay 1.205 vs 1.217 | No; #13 closed | a693798 |
+| `research_regional_split` | EFA replaced by IEV (Europe), EWJ (Japan), EPP (Pacific ex-Japan), EWC (Canada, new) at the equity prior, to remove the granularity bias of equal per-asset priors; rule: no harm and held | Passes: 1.212 vs 1.217 (test 1.210 vs 1.216), block t -0.26; the four held 6.9% of NAV (Japan 9-16% in 2013-18, Canada / Pacific 2010-11, Europe 2022-24), non-US 12% of equity vs 4%; still ~0 developed ex-US in 2003-07 | Yes (2026-12-20): `core_multiasset` is 20 ETFs | a693798 |
+| `research_mu_vol_exponent` | mu ~ sqrt(vol x long-run vol) (a = 0.5) instead of mu ~ vol for every alpha; constant mu (a = 0) as a check | Fails: 1.140 vs 1.217 (test 1.022), both folds lower, block t -1.38; a = 0 1.001; it slows re-entry (equity 63 days after the 2020 low 28% vs 46%) | No: mu ~ vol stays | a693798 |
+| `research_fixed_allocation` | Side study, not for the core: fixed mixes (SPY, QQQ, 60/40, Permanent, All Weather, three balanced) rebalanced every 3 / 6 / 12 months, 2000-09 on with fund proxies | Frequency is irrelevant (<= 0.02); Permanent 0.67, All Weather 0.62, Moderate 50 0.54, 60/40 0.52, SPY 0.41; bond-heavy mixes lead 2000-16 and lag since 2022; gold the only diversifier positive in every era | n/a (advice for a passive investor) | ccef5e9 |
+| `research_credit_smallcap` | Add IWM (0.30, in VRP), HYG (0.25), CWB (0.30) or MUB (0.20) to the 20; alpha bar | All fail: IWM 1.269 vs 1.279 (held 0.6%); HYG 1.292 (+0.012, the 2009 rebound, folds split); CWB +0.009 (held 1.3%); MUB -0.008 (held 3.2%, hurt in March 2020); all four -0.009 | No | ccef5e9 |
+| `research_volume` | S&P volume as an equity signal: capitulation (heavy volume on down days), Amihud illiquidity, turnover (Baker-Stein); regressions 1957-89 and 1990-2026 with VRP controlled, events, the book | All fail in the book (1.192 / 1.202 / 1.198 vs 1.205); only illiquidity at 63 days has t 2.4; capitulation adds nothing beyond the size of the drop and vol | No | ccef5e9 |
+| `research_cot_hedging` | CFTC hedging pressure (commercials' net short share, z over 3 years) for DBC (11-market mix), GLD, IEF, TLT, UUP | Fails: pooled t 1.4, t 0.1 with the past year's return controlled (it restates trend); book 1.190 vs 1.205, both folds lower | No | ccef5e9 |
+| `research_cost_band_grid` | Is the 5 bp x 48 band too strict for the signals? Cost aversion 24/48/96 x EWMAC 64/256 or 32/128 x half band on equities (where VRP acts) | All fail: ca 24 1.127 vs 1.212 at 3x turnover and only 0.10%/yr cost (noise trading, not cost); equity-only looser band -0.07 to -0.13; 32/128 = 64/256 (+0.002); 48 a sharp peak | No (keep band and speed) | be3e83e |
+| `research_cp_factor` | Cochrane-Piazzesi forward-rate factor (GSW curve 1961 on, expanding fit, 5-day publication lag) as a z tilt on IEF and TLT at 0.10 Sharpe per z | Fails: in-sample R2 0.16 (smoothed curve); out of sample nothing beyond the term spread (t 0.42), OOS R2 -0.33 since 2004; next-month t 0.83 (0.17 since 2008); book 1.192 vs 1.212, both folds lower | No | be3e83e |
+| `research_vix_term` | VIX/VIX3M slope (log, z over 1260 days, capped) as an equity view beside VRP at 0.05 Sharpe per z | Fails: corr +0.09 with VRP but SPY IC t 0.6-1.1 (all from 2007-16, ~0 since 2017), t 0.5-1.0 with VRP; backwardation's higher returns come at twice the vol; book 1.185 vs 1.212 (test -0.061): better 2020 re-entry (+8.6% vs +7.0%) but buys too early into the fall (-7.3% vs -5.4%) | No | be3e83e |
+| `research_policy_trend` | Economic trend step 1 (AQR macro momentum): minus the 2y yield's 12-month change, z over 10y, on equities and IEF/TLT at 0.05 Sharpe per z | Fails, near miss: S&P t 2.27 in 1972-99 but ~0 since 2000; bond leg restates own trend (corr 0.5-0.76); book 1.233 vs 1.212 but train -0.021, block t 0.66, max DD -15.9% vs -15.1%; growth step not run | No | be3e83e |
+| `research_factor_momentum` | Factor momentum: time the academic factors (SMB, HML, RMW, CMA, MOM, BAB, QMJ, 1963-2026) on their own 12-month return (long/short sign, on/off, top half) against a static equal-risk mix; the same on factor ETF spreads (IWD, IWF, MTUM, USMV, VYM, IJR, QUAL minus beta x SPY, 2014 on) | Academic: alpha +4.0%/yr at 10% vol, t 2.72, positive in 1964-90 / 1991-2007 / 2008-26; static mix decayed (Sharpe 1.92 -> 0.54 -> -0.02 since 2017), on/off 0.38 since 2017; break-even ~90 bp per unit traded; gross, paper factors. ETFs: every rule Sharpe ~0 net, no alpha; spreads track the factors 0.26 (QUAL) to 0.93 (IJR) | No: no vehicle (needs long-short factor portfolios) | e06dd51 |
+| `research_factor_assets` | Factors as funded assets in the optimizer (SMB, HML, RMW, CMA, MOM, BAB, QMJ): static prior 0.30 vs 12-month on/off, what-if with no vehicle | Both lower the book: Sharpe 1.251 saved vs 1.046 static / 1.117 on/off (to 2026-09); on/off beats static but not significantly (+0.55%/yr, t 0.77); factors take 40-61% of NAV and displace Treasuries, gold, dollar under the gross cap; 2019-20 value/size crash | No | ed09177 |
+| `research_ablation` | Leave-one-out of every adopted alpha and overlay in today's book under `adoption_check`; VRP / VIX hedge / dollar value with the VIX and DXY read a day late (the same-close look-ahead) | With the 0.35 tech prior (cd584f9): overlays hold (pension t 2.18, 30y auction t 2.86 pass; month-end fails on max DD; VIX hedge t 1.10), alphas do not: EMA-200 and EWMAC alone negative (review), trend budget t 0.46, VRP t 0.90, dollar value t 0.55 (all passed on the 0.30-prior book). Late VIX: book -0.012 +/- 0.035, immaterial. Deflated Sharpe ~1; selection hurdle 0.13-0.33 | Not yet: alpha weights under the new prior are the user's call | be24df7 |
+| `research_trend_saturation` | Do strong, parabolic uptrends give back? Forward return by uncapped EWMAC f bucket; within f > 1, log-price curvature (126d quadratic fit, random-walk null units) and the PSY explosive flag (backward sup ADF, 42-504d); damper cutting the trend view 50% when flagged | Fails: top bucket f > 2 earns as much as 1..2 at 63d (pauses at 21d; the cap already covers it); curvature sign flips across samples; PSY reversal on ETFs (f > 1, 63d t -2.81) but continuation on the S&P 1950-2007 (t +5.12); book -0.030 (curvature) / -0.006 (PSY) | No | 401ed51 |
+| `research_tech_prior_rerun` | XLK + QQQ prior 0.35 / 0.40 on the current book, Sharpe over T-bills | Both pass the rule now (history DD 1.5 / 2.9 pts deeper vs 3); Sharpe history 0.71 -> 0.69 / 0.66, train 1.37 -> 1.44 / 1.48, test 1.21 -> 1.28 / 1.37; gain in one interleaved fold (+0.20 / -0.05 at 0.35); XLK + QQQ 15% -> 28% / 38% in test | Yes, 0.35 (user's call, a bet; `TECH_SR`) | cd584f9 |

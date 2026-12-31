@@ -1,12 +1,12 @@
-"""Core multi-asset book: 17 ETFs, class Sharpe priors, slow-trend and VRP tilts.
+"""Core multi-asset book: 20 ETFs, class Sharpe priors, slow-trend and VRP tilts.
 
 What it is
-    Long-only mean-variance on 17 liquid ETFs and a T-bill sleeve, rebalanced daily, up to
+    Long-only mean-variance on 20 liquid ETFs and a T-bill sleeve, rebalanced daily, up to
     1.3x gross. ``mu_i = vol_i * (SR_class + 0.05 * trend_i + 0.037 * ewmac_i + 0.091 *
     vrp)``: a judgment-set Sharpe prior per asset class (for IEF and TLT, half way to the
     term spread over long-run vol); two slow trend scores in Sharpe units,
     price against its 200-day EMA and the 64/256 EMA crossover, splitting one trend budget;
-    and, on the 12 equity ETFs only, the variance risk premium (VIX^2 minus SPY's realized
+    and, on the 15 equity ETFs only, the variance risk premium (VIX^2 minus SPY's realized
     variance, a 5-year z-score), one market-wide number.
 
 Evidence (``research/research_trend_*.py``)
@@ -96,7 +96,30 @@ Snapshot (2008-09-10 .. 2026-10-16, trades charged 1-5 bp by ETF, borrow at T-bi
     against -6.4%. Adopted after the book lost 4.4% on 2026-11-05 at 125% of capital in
     equities. An equity class cap (``PortfolioConfig.group_caps``) was tested at 70-100% and
     not adopted (user's call): free over 30 years, but it cost 2026's return.
-    Sharpe is return over vol with no cash deduction.
+    DBC's prior 0.15 -> 0.09 (2026-11-10, ``research_dbc_prior.py``; a judgment call, the
+    backtest cannot tell them apart): Sharpe train 1.412 / test 1.476 against 1.402 / 1.475,
+    history 1.192 against 1.224; DBC averaged 0.4% of NAV in test against 1.2%. It mattered
+    on 2026-11-09, after the cut in XLK: DBC 10.4% against 14.8%.
+    Borrowing at T-bill + 1% instead of + 0.5% (2026-12-18, IBKR Pro's tiers blended at
+    ~$0.8M borrowed, ``research_implementation_cost``), and Sharpe measured over the T-bill
+    from here on (data to 2026-12-17, core plus overlays): Sharpe over T-bills 1.21 (train
+    1.38 / test 1.22, 2022 on 0.66) against 1.23 at + 0.5%; return 13.3% (11.9% over
+    T-bills), vol 9.8%, max drawdown -15.2% (Dec 2008 - Mar 2009), Calmar 0.87; core only
+    0.98. The same book as return over vol, the convention above, is 1.36. The spread costs
+    0.13% a year (the core borrows ~26% of NAV; the overlays' financing is not charged).
+    Sharpe figures above this paragraph are return over vol with no cash deduction; that
+    flattered variants holding more cash or borrowing less, most since 2022: over T-bills,
+    risk aversion 1.5 / 2 / 3 / 4 gives 1.18 / 1.23 / 1.27 / 1.31 (as recorded 1.31 / 1.37 /
+    1.44 / 1.52), flat since 2022 (0.66 / 0.67 / 0.63 / 0.70), and 2 against 1.5 at matched
+    vol is +0.41% a year, t 1.2. Risk aversion 2 stands, for its vol and drawdown.
+    EFA (developed ex-US) split into Europe (IEV), Japan (EWJ), Pacific ex-Japan (EPP) and
+    Canada (EWC, new), at the equity prior (2026-12-20, ``research_regional_split``; data to
+    2026-12-18). Equal per-asset priors favour narrow assets, so one broad EFA lost to nine
+    US sectors and was held on 2% of days. A structural correction, judged on doing no harm
+    and being held: Sharpe over T-bills 1.212 (train 1.372 / test 1.210) against 1.217, max
+    drawdown -15.1%, paired blocks t -0.26; the four average 6.9% of NAV (Japan 9-16% in
+    2013-18), non-US 12% of equity against 4%. Sharpe figures above this paragraph are for
+    the 17 ETFs with EFA.
 """
 
 from __future__ import annotations
@@ -123,7 +146,8 @@ NAME = "core_multiasset"
 CASH = "TBILL"
 CLASSES = {
     "US sectors": ["XLB", "XLE", "XLF", "XLI", "XLK", "XLP", "XLU", "XLV", "XLY"],
-    "equity index": ["QQQ", "EFA", "EEM"],
+    # Developed ex-US is cut by region as the US is by sector (``research_regional_split``).
+    "equity index": ["QQQ", "EEM", "IEV", "EWJ", "EPP", "EWC"],
     "Treasuries": ["IEF", "TLT"],
     "gold & commodities": ["GLD", "DBC"],
     "US dollar": ["UUP"],
@@ -137,12 +161,47 @@ UNIVERSE = Universe(
 )
 START = "1998-12-22"  # the sector SPDRs' first day
 
-# Long-run Sharpe priors, set by judgment rather than fitted: equities earn the most per unit
-# of risk, Treasuries a little less, gold and commodities less again (commodity futures lose
-# roll yield), and a long dollar position has no premium at all.
+# Long-run Sharpe priors over T-bills, set by judgment rather than fitted. The principle: a
+# premium is paid for holding what loses in bad times; what pays off in bad times is insurance
+# and earns little or nothing. Order matters more than level (``research_prior_sensitivity``:
+# flat priors ~ saved, inverted -0.41), so each class's place in the order is argued here.
+#
+# * Equities 0.30: the equity premium (cash flows and prices collapse in recessions). World
+#   equities ~0.25-0.30 over bills since 1900 (Dimson-Marsh-Staunton); the US 0.38-0.51, a
+#   survivor (``research_prior_check``). Equal across sectors: CAPM would scale with beta, the
+#   low-vol anomaly the other way; equal Sharpe is the compromise.
+# * Treasuries 0.25 (plus carry, below): the term premium for inflation and rate risk. Era-
+#   dependent: a premium when inflation drives risk and bonds fall with stocks (1970s, 2022),
+#   ~0 or less when bonds hedge crashes (2000-2020). 0.20-0.24 since 1962/1977, but -0.21 in
+#   1960-79 and +0.38 in 1980-99 (falling yields, a one-off). 0.25 is the top of a defensible
+#   0.15-0.25; the carry half lets the curve say when the premium is there.
+# * Gold 0.20: no cash flow, no growth; it roughly keeps purchasing power, so ~0 over bills in
+#   the long run, and as crisis insurance, if anything below. The record is start-date driven:
+#   ~0.2-0.25 from the 1971 peg (a one-time repricing), ~0 since 1980, 0.60 since 2000 (real
+#   price from near its low to near its high). The weakest prior in the set: defensible at
+#   0-0.10 on economics. But the book needs it: at 0.10, Sharpe train 1.31 / test 1.39
+#   against 1.41 / 1.48, and the covariance alone does not keep gold in (13% -> 6% of NAV);
+#   history (from gold's 1995-2001 bear market) is level (``research_gold_prior.py``). Kept,
+#   knowing train and test are gold's best era.
+# * DBC 0.09: hedging pressure and rebalancing return against roll yield and the insurance
+#   argument; strong before ~2004 (Gorton-Rouwenhorst), weak since; the S&P GSCI's excess
+#   Sharpe since 1984 (``research_dbc_prior.py``). Futures carry is a time-varying signal, not
+#   a reason to raise the prior.
+# * US dollar 0.00: no compensated risk for a US investor (it rises in global crises); DXY
+#   roughly flat since 1971 and its rate differential changes sign over cycles. Carry, if
+#   wanted, belongs in a time-varying term, as for Treasuries (anchor 0.25 + carry).
+# * XLK and QQQ 0.35: a conviction bet, not a fix (the user's call, 2026-12-31), that tech's
+#   earnings growth earns it more than the other sectors. The data do not require it: no prior
+#   is off by 2 SE (``research_tech_prior``). On the current book (``research_tech_prior_
+#   rerun``) it lifts Sharpe train 1.37 -> 1.44 and test 1.21 -> 1.28, the years tech led, but
+#   lowers history (proxy, 1995-2008) 0.71 -> 0.69 and deepens its drawdown -22.1% -> -23.6%;
+#   XLK + QQQ average 28% of capital in test (15% saved), up to 45%. 0.40 failed the drawdown
+#   rule in the first study and passed by 0.1 points in the rerun. Revisit when forward-EPS
+#   data arrives: a growth-aware prior should replace this hand nudge.
 CLASS_SR = {"US sectors": 0.3, "equity index": 0.3, "Treasuries": 0.25,
             "gold & commodities": 0.2, "US dollar": 0.0}
-PRIOR_SR = {t: CLASS_SR[c] for c, ts in CLASSES.items() for t in ts} | {"DBC": 0.15}
+TECH_SR = {"XLK": 0.35, "QQQ": 0.35}
+PRIOR_SR = {t: CLASS_SR[c] for c, ts in CLASSES.items() for t in ts} | {"DBC": 0.09} | TECH_SR
 
 #: Treasuries' prior moves half way from 0.25 to carry over long-run vol, where carry is the
 #: long yield minus the 3-month bill (``research_term_spread_prior.py``).
@@ -154,8 +213,9 @@ EWM_TOL = 0.05
 
 #: One-way cost charged per trade (commission plus half-spread, IBKR-like), in bp. An estimate
 #: to check against real fills. The T-bill sleeve is not traded, so it is free.
-EXECUTION_COST_BPS = {**{t: 2.0 for t in [*CLASSES["US sectors"], "EFA", "EEM"]},
-                      **{t: 1.0 for t in ("QQQ", "GLD", "IEF", "TLT")}, "DBC": 5.0, "UUP": 5.0}
+EXECUTION_COST_BPS = {**{t: 2.0 for t in [*CLASSES["US sectors"], "EEM", "EWJ", "EWC"]},
+                      **{t: 1.0 for t in ("QQQ", "GLD", "IEF", "TLT")}, "IEV": 3.0, "EPP": 3.0,
+                      "DBC": 5.0, "UUP": 5.0}
 
 PORTFOLIO = PortfolioConfig(
     risk_aversion=2.0,  # ~10% vol with these alphas; watch the 8-12% band as alphas change
@@ -167,7 +227,9 @@ PORTFOLIO = PortfolioConfig(
     # the noisy daily target lowered Sharpe at every looser setting tried.
     cost_aversion=48.0,
     execution_cost_bps=EXECUTION_COST_BPS,
-    borrow_spread_bps=50.0,
+    # Margin at IBKR Pro: benchmark + 1.5% to $100k, + 1% to $1M, + 0.75% to $50M. 1% is the
+    # blend at ~$0.8M borrowed (``research_implementation_cost``); 0.5% until 2026-12-18.
+    borrow_spread_bps=100.0,
     risk_halflives=(5, 20, 60),
 )
 
@@ -211,7 +273,7 @@ def etf_trading_days(raw: pd.DataFrame, tickers: list[str]) -> pd.DataFrame:
 
 
 def load(start: str = START, reader: DataReader | None = None) -> DataBundle:
-    """Prices for the 17 ETFs plus a T-bill sleeve compounded from the ^IRX yield; the VIX and
+    """Prices for the 20 ETFs plus a T-bill sleeve compounded from the ^IRX yield; the VIX and
     SPY closes the variance risk premium reads (panels, the same in every column); and a
     ``carry`` panel, long Treasury yield minus the 3-month bill for IEF and TLT; and a
     ``dollar_value`` panel for UUP.

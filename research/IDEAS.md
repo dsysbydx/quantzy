@@ -31,8 +31,8 @@ long-only assets and trend breadth have not. Numbers are stable ids, not ranks.
 | — | 21 | ~~Fast sleeves~~ (failed; momentum's IC an artifact: screen on payoff-weighted IC) |
 | 1 | 1 | Futures hybrid, step 2 | Cost, not alpha: ~50 bp/yr, ~+0.05 Sharpe, high odds. Blocked on the data choice (IBKR ~2y, or Databento 15y+). Also unlocks sizing the month-end overlays on margin. |
 | — | 14 | ~~FX month-end hedge rebalancing~~ (closed: wrong sign at daily closes) | New flow, the pension overlay's family: foreign holders reset dollar hedges at the month-end fix, sized by the month's US vs foreign equity move (Melvin and Prins 2015); free data. Must add beyond pension. |
-| 3 | 13 | Forced-flow effects (auctions, reconstitution) | New. The only mechanism type that has paid lately; free daily data; one study each. |
-| 4 | 11 | Forward valuation tilt | Different information (analysts' expectations, not price). Waiting on the user's daily sector forward-EPS data (annual Damodaran judged too coarse, 2026-11-03); the tech prior nudge and XLC wait on it too. Modest prior: price-based value failed and sector priors are sensitive. |
+| — | 13 | ~~Forced-flow effects~~ (closed 2026-12-20: auctions 10y/30y adopted; other tenors, Russell reconstitution and vol-control deleveraging failed) | |
+| 4 | 11 | Forward valuation tilt, widened to a growth-aware return model for every equity market, countries included (2026-12-16) | Different information (analysts' expectations, not price). Waiting on the user's daily sector forward-EPS data (annual Damodaran judged too coarse, 2026-11-03); the hand tech nudge (0.35, 2026-12-31) is interim until it; XLC waits on it. Modest prior: price-based value failed and sector priors are sensitive. Step 0 (return split into yield, EPS growth, re-rating, FX) decides whether to build it. |
 | — | 15 | ~~Options-expiration week~~ (closed: decayed) | Dealer gamma hedging around the third Friday; free daily data, untested here. Medium. |
 | 6 | 7 | Commodity carry, long/short | A different, well-documented premium, independent of the book. Needs futures curves: buy with #1's data. |
 | 7 | 16 | Commodity index roll ("Goldman roll") | Index funds roll on business days 5-9 each month; front-run the calendar spread (Mou 2011). Needs front and second-month futures: buy with #1 / #7's data. |
@@ -40,7 +40,8 @@ long-only assets and trend breadth have not. Numbers are stable ids, not ranks.
 | 9 | 5 | Relative momentum, long/short | Weaker now: trend's breadth paid ~0 since 2017 (#12) and relative momentum failed inside the book. |
 | 10 | 12 | Breadth trend sleeve, step 2 (futures) | Step 1 failed (Sharpe 0.13, ~0 since 2017). Only alongside #1 and #7 on the same data. |
 | 11 | 9 | Tail hedge on real options | Insurance, not alpha; paid options data. |
-| 12 | 10 | Low-beta vs high-beta sectors | Low: overlaps the book's risk weighting. |
+| 12 | 10 | Low-beta vs high-beta sectors | Low: overlaps the book's risk weighting; the book already loads on BAB (+0.10 train, +0.16 since 2022, `research_factor_exposure`). |
+| — | 24 | Quality (QMJ) sleeve, parked 2026-12-20 | Passes on paper and is the one candidate robust in interleaved blocks, but has no tradable vehicle: needs a long-short stock book or a fund whose own returns pass. |
 
 ### 1. Futures hybrid, step 2: tracking on real futures data
 - **Why:** `research_implementation_cost.py` (branch `implementation-cost`) puts a futures
@@ -73,8 +74,10 @@ long-only assets and trend breadth have not. Numbers are stable ids, not ranks.
 - **Other tenors tested 2026-11-03** (`research_auction_more.py`): fails. The 2-, 5-, 7- and
   20-year auctions show no concession in test (candidate t -0.11, book +0.003), so the 10- /
   30-year effect is not a general supply effect: specific to those auctions, or noise.
-- **Still open:** Russell reconstitution (IWM, last Friday of June): ~25 events since 2000,
-  low power.
+- **Closed 2026-12-20** (`research_forced_flows.py`): Russell reconstitution (26 June
+  events) shows nothing since 2013 (reconstitution-day IWM - SPY t 1.8 in 2000-12, -0.2
+  after); vol-control deleveraging flow does not predict the S&P's next day (t 0.8 since
+  2008, placebo 1957-92 as large) and the overlay lowers the book (1.205 vs 1.217).
 
 ### 14. FX month-end hedge rebalancing -- closed 2026-11-01
 - `research_fx_hedge_rebalance.py`: fails. At daily closes the dollar *strengthened* into
@@ -138,8 +141,62 @@ long-only assets and trend breadth have not. Numbers are stable ids, not ranks.
 - **Tied to it:** the tech prior nudge (`research_tech_prior`: no prior off by 2 SE; XLK+QQQ
   0.35 is the candidate, raises train / test but lowers history and deepens the 2000-01
   drawdown) and adding XLC (2018; 0.85 correlated with QQQ, ~82% explained by the 17 ETFs).
-  The user wants tech's edge encoded from fundamentals, not a hand nudge: neither is adopted
-  before this data is tested.
+  The user wants tech's edge encoded from fundamentals; on 2026-12-31 they adopted XLK+QQQ
+  0.35 by hand as an interim bet (`research_tech_prior_rerun`), to be replaced by this prior.
+  XLC still waits on the data.
+- **Widened 2026-12-16: a growth-aware return model for every equity market, countries
+  included** (the user's idea, after the Nov-Dec 2026 drawdown).
+  - **Why:** fixed class priors rate every equity market equally attractive at all times, so
+    only vol, correlation and trend separate them; the book ends up in whatever led and looks
+    diversified (US sectors). Since 2022 that has meant 84% of the book's risk in US sectors,
+    43% in energy (XLE + DBC), effective N 4.8, beta 0.57 against 0.29 in 2008-21, and
+    equities above 100% of NAV on 14% of days (none before 2022). A return model that says
+    when another market is priced to return more is the way to hold more of them.
+  - **Why the earlier value tests are not the answer:** they had no growth in them.
+    `research_valuation_priors` used dividend yield plus a *fixed* growth (5.5% US, 4.5%
+    elsewhere); `research_value` used CAPE for the US and minus the 5-year relative price for
+    EFA / EEM. Equal growth everywhere makes "cheap" mean "higher return" by construction:
+    the value trap (EFA / EEM yields rose as they kept lagging). The user's diagnosis: cheap
+    markets are often cheap because the market expects slow growth.
+  - **Pitfalls in adding growth:** GDP growth is not per-share growth (dilution ~2%/yr,
+    Bernstein-Arnott 2003; more in EM, e.g. China); analysts' long-term growth is optimistic
+    and its top end underperforms (La Porta 1996; Bordalo, Gennaioli, La Porta, Shleifer
+    2019); with consensus growth the IRR is the market's implied cost of capital, which pays
+    only if premium differences persist (Lee, Ng, Swaminathan 2009; Li, Ng, Swaminathan
+    2013: to verify on our data).
+  - **Step 0, the return split (cheap, decides whether to build):** split each index's USD
+    return since 2008 (S&P 500 sectors, Nasdaq-100, MSCI EAFE, MSCI EM, ~20 MSCI countries)
+    into dividend yield, per-share EPS growth, re-rating (P/E change) and currency. If EM's
+    and EAFE's lag is mostly EPS growth, a growth-aware model could have seen it: build it.
+    If it is mostly de-rating or the dollar, no growth model would have: diversifying is then
+    insurance against a US lost decade, not alpha, and is judged as such (like the VIX hedge).
+  - **Model draft (fixed after step 0, before any book test):** per market, monthly,
+    1. *Level:* implied return = forward earnings yield x payout + sustainable per-share
+       growth, fading to long-run nominal growth over ~10 years, plus an FX term (real-rate
+       gap / PPP) for non-US, minus the T-bill: a Sharpe view over long-run vol.
+    2. *Growth from fundamentals:* ROE x (1 - payout) - net share issuance, not GDP and not
+       analysts' LTG (LTG only as a variant, capped).
+    3. *Change in expectations:* forward-EPS revisions (direction and breadth, 1-3 months);
+       downgrades are what a value trap looks like. Price trend stays as the second guard
+       (value and momentum, Asness, Moskowitz, Pedersen 2013).
+    Blended with the 0.30 class prior at 25-50% (random prior errors of 0.10 cost a median
+    -0.21, `research_prior_sensitivity`), capped about +/-0.10, through `CarrySharpePrior`'s
+    carry panel. Countries in regional blocks with group caps (`research_broad_universe`:
+    equal priors turned 11 EM ETFs into a 21-34% bet).
+  - **Bar, fixed in advance (2008-26 is one US-led regime, so it cannot be the only judge):**
+    (a) cross-country IC of the implied return on the next 1-5 years' USD excess returns,
+    20+ markets, as far back as the data go; (b) book Sharpe on 2008-26 within -0.05 of the
+    saved book, both halves; (c) better on proxy history (2000-02, 2003-07 when ex-US led),
+    with a lower equity and US risk share and a higher effective N.
+  - **Caveat:** this diversifies regime risk (a US lost decade), not crash risk: country
+    equities are 0.7-0.9 correlated with the US in selloffs. The missing hedge for stocks
+    and bonds falling together is a separate question.
+  - **Data (extends the user's request above):** point in time, monthly or better, from the
+    1990s (2008 at minimum): forward and trailing EPS, dividend yield or payout, ROE, share
+    count or net issuance, and forward-EPS revisions (or the estimate history to build them),
+    for the 12 ETFs' indexes plus ~20-40 MSCI country indices, in USD and local currency.
+    Candidates: MSCI, Datastream / Refinitiv, I/B/E/S (paid); Yardeni's MSCI forward P/E
+    PDFs and Damodaran's annual country files (free, coarse); Siblis / Barclays country CAPE.
 
 ### 7. Commodity carry (futures-curve basis), long/short
 - **Why:** strong evidence (Gorton-Rouwenhorst; Koijen et al. 2018) and independent of the
@@ -233,6 +290,34 @@ long-only assets and trend breadth have not. Numbers are stable ids, not ranks.
 - **Why:** betting against beta (Frazzini-Pedersen 2014). **Doubt:** it partly overlaps the
   risk weighting the book already does.
 
+### 24. Quality (QMJ) sleeve -- parked 2026-12-20: no vehicle
+- **Why:** the book is short quality since 2022 (QMJ -0.13 on the equity sleeve) and QMJ is
+  the factor most against it (correlation -0.33; `research_factor_exposure`). On paper, AQR's
+  USA QMJ at 3% vol on top of the book, net of an assumed 1.5% a year, lifts Sharpe over
+  T-bills 1.258 -> 1.405 (to 2026-09), proxy 1.070 -> 1.255, max drawdown -15.2% -> -13.6%
+  (`research_quality`), and it is the one recent candidate that passes the interleaved
+  check: both folds up, block t 1.57, +109 bp a year without its best block
+  (`research_rescore_blocks`). It is a hedge more than a return source: up in 9 of the
+  book's 10 worst months, +2.9% a month on average in the market's worst 10% of months
+  since 1957, ~0 in the rest.
+- **Not decayed, as first read.** Raw Sharpe 0.64 before 2013, 0.26 after, -0.06 since
+  2022, but QMJ is net short market beta (-0.19 on average, -0.43 since 2022), which cost
+  ~3 points a year in the 2013-26 bull market. Net of beta: +5.3% a year (Sharpe 0.93) before
+  2013, +5.8% (0.61) after, +2.8% (0.26) since 2022, when junk ran hardest. Long-only, the
+  most profitable fifth of stocks earned the market plus ~1 point a year at the same risk
+  (French OP portfolios): the premium lives in the spread, which is why it looks small.
+- **Why parked:** nothing tradable carries it. QUAL loads 0.15 on QMJ at a market beta of
+  0.98; QUAL minus beta x SPY correlates 0.20 with QMJ and lowered the book; QUAL as an asset
+  is never held at the equity prior and hurts at a factor-derived 0.335. The 1.5% cost is a
+  guess, and it lost money 2023-26.
+- **Revisit when:** (a) a tradable vehicle (a market-neutral quality or multi-factor fund,
+  or a futures/swap product) whose *own* net returns pass the chronological and interleaved
+  tests on top of the book; or (b) stock-level fundamentals and prices, the same data idea
+  11 needs, to run a long-short quality book. Test then both the raw sleeve (net short beta,
+  more hedge) and a beta-neutral one (better standalone Sharpe, less hedge).
+- **Data:** AQR "Quality Minus Junk: Factors, Daily" (free, monthly updates, gross of costs);
+  Ken French's daily portfolios on operating profitability; cached under `.cache/factors`.
+
 ## Tested and closed (2026-10/11)
 
 ### 2. Implied vol in the risk model -- closed 2026-10-31
@@ -294,7 +379,8 @@ long-only assets and trend breadth have not. Numbers are stable ids, not ranks.
   F&G parts we tested (credit, breadth) did not add to trend and VRP.
 - **Daily gold before 2000-08** (LBMA PM fix): would replace the hedged gold-miner proxy
   (0.57 correlated) in the history period. Optional; history is a sanity check only.
-- Ideas 1, 7, 9, 11, 12 (step 2) and 23 above also need data.
+- Ideas 1, 7, 9, 11, 12 (step 2), 23 and 24 above also need data (24: a tradable vehicle, or
+  stock-level data).
 
 ## Portfolio decisions (not alphas)
 
@@ -307,8 +393,9 @@ long-only assets and trend breadth have not. Numbers are stable ids, not ranks.
   or 4 levered back to ~10% vol gives 1.34-1.36 against 1.33 at 2, at 1.5-1.6x gross and
   6% of days above Reg T's 2x. The higher-lambda Sharpe was mostly holding and borrowing
   less. 11-12% vol would need lambda ~1.5-1.75 and a smaller month-end overlay.
-- **Tech Sharpe prior** (open, 2026-11-03, `research_tech_prior.py`): XLK+QQQ at 0.35 passes
-  the drawdown rule; a conviction bet, not a correction. Decided after idea 11's data.
+- **Tech Sharpe prior** (adopted 2026-12-31 at 0.35, `research_tech_prior_rerun.py`): a
+  conviction bet, not a correction; 0.40 passed the drawdown rule by 0.1 points and was not
+  taken. To be replaced by idea 11's growth-aware prior when the data arrive.
 - **Book leverage 1.25x** (`research_book_scale.py`): fails under Reg T; revisit under
   portfolio margin.
 
@@ -389,3 +476,16 @@ long-only assets and trend breadth have not. Numbers are stable ids, not ranks.
   book was flat through 2000-02 (Sharpe 0.03, the tilts carrying it against -0.63 for the
   priors alone); any equity tilt, like a tech prior nudge, deepens that drawdown
   (`research_proxy_history`, `research_tech_prior`).
+
+### 25. Volume and positioning -- closed 2026-12-22; ETF flows parked
+- `research_volume.py` (capitulation, Amihud illiquidity, turnover on S&P volume from 1950)
+  and `research_cot_hedging.py` (CFTC hedging pressure from 1986) all fail in the book.
+  Capitulation adds nothing beyond the size of the drop and the vol; hedging pressure is
+  trend restated. Only illiquidity at 63 days has a t above 2 (2.4 since 1990).
+- **Parked: ETF flows** (creations and redemptions; Ben-David, Franzoni and Moussawi 2018;
+  Brown, Davies and Ringgenberg 2021): non-fundamental demand that reverses over weeks.
+  Needs a daily history of each ETF's shares outstanding, which Yahoo does not keep. Revisit
+  with a paid source, or record shares outstanding daily from now on.
+- Not run, low prior at ETF level: the high-volume return premium across the 20 ETFs,
+  volume-conditioned momentum or reversal, on-balance volume; volume in the risk model
+  (a faster vol forecast, not an alpha).

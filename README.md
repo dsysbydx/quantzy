@@ -86,6 +86,7 @@ Outside the package:
 |------------------|------------|
 | `research/`      | Records of past studies, with an [index of results](research/README.md). Not maintained against the current code. |
 | `tools/tearsheet/` | `export.py` builds the `core_multiasset` backtest tear-sheet (one HTML page). |
+| `tools/refresh/` | `report.py` refreshes prices and reports recent performance and positioning (`/refresh`). |
 | `tests/`         | Synthetic data, no network. |
 
 ## Quick start
@@ -100,18 +101,30 @@ uv run python -m quantzy.jobs.daily --nav 3000000 --holdings positions.csv --out
 
 # the backtest tear-sheet for the saved strategy
 uv run python tools/tearsheet/export.py      # -> .cache/tearsheet/core_multiasset.html
+
+# refresh prices, rebuild the tear-sheet and report recent performance and positioning
+uv run python tools/refresh/report.py        # -> .cache/refresh/<data-through>.md
 ```
+
+In Claude Code, `/refresh` runs that report and adds commentary: what drove P&L, what the book
+loaded up on and cut, and the signals behind the moves (`.claude/skills/refresh/SKILL.md`).
 
 ### Sharing the tear-sheet
 
 The page's History toggle switches between the run on the ETFs' own prices (from 2008-09)
-and the run with proxy history from 1995 (`quantzy/strategies/core_proxies.py`): full, since
+and the run with proxy history from 1997 (`quantzy/strategies/core_proxies.py`): full, since
 2000, and before 2008-09.
 
+The page has two tabs: Backtest, and Signals, a deep dive into each alpha's input, scale
+and z-score over time, by strategy or by asset. The Signals tab's data is written beside the
+page as `.cache/tearsheet/signals.js` and loaded when the tab is opened, so keep the two
+files together.
+
 The HTML file is for local viewing. The shared copy is a Claude Artifact:
-<https://claude.ai/artifact/KagCis5282eJCN3qJmnim9> (private; share it from the page's
-Share menu). To update it after re-running the export, ask Claude Code to *publish
-`.cache/tearsheet/core_multiasset.html` to that artifact URL*. Publishing to the existing
+<https://claude.ai/artifact/KagCis5282eJCN3qJmnim9> (share it from the page's Share menu).
+To update it after re-running the export, ask Claude Code to *publish
+`.cache/tearsheet/core_multiasset.html` (as `index.html`) and `.cache/tearsheet/signals.js`
+to that artifact URL*. Publishing to the existing
 URL keeps the link people already have; publishing without it creates a new artifact. To
 refresh prices first, delete `.cache/prices` (see below).
 

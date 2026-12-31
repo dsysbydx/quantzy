@@ -3,13 +3,17 @@
 The book's own data starts on 2008-09-10, when the youngest ETF (UUP, 2007-03) has warmed
 up. :func:`load` extends each ETF back with the daily returns of what tracked the same
 exposure before it listed, all free (Yahoo, Ken French), so the saved book can be run from
-late 1995; EEM's proxy (VEIEX, 1994-05) is the binding one. The strategy itself is
+1997; EWJ and EWC (1996-03, no proxy) are the binding ones (with EFA, 60% VEURX + 40%
+VPACX, before the regional split of 2026-12-20, it ran from late 1995). The strategy itself is
 unchanged: only its data reader is.
 
     ETF      proxy, chained in order
     XL*      Ken French 12 industries, daily value-weighted (before 1998-12)
     QQQ      ^NDX, price only (the index yielded well under 1%)
-    EFA      60% VEURX + 40% VPACX, Vanguard's Europe and Pacific index funds
+    IEV      VEURX, Vanguard's Europe index fund (weekly correlation 0.99 with IEV)
+    EPP      60% EWA + 28% EWH + 12% EWS (Australia, Hong Kong, Singapore; EPP's mix at
+             launch, not fitted; weekly correlation 0.99 with EPP)
+    EWJ/EWC  no proxy: their own prices from 1996-03, which bind the start
     EEM      VEIEX, Vanguard's emerging markets index fund
     IEF/TLT  VFITX / VUSTX, Vanguard's intermediate / long Treasury funds, their return over
              T-bills scaled 1.33x / 1.11x to the ETFs' beta (the funds run shorter duration)
@@ -132,7 +136,8 @@ def gold_miners(start, end) -> pd.Series:
 PROXIES: dict[str, list[ReturnSource]] = {
     **{t: [french(w)] for t, w in SECTORS.items()},
     "QQQ": [yahoo({"^NDX": 1.0})],
-    "EFA": [yahoo({"VEURX": 0.6, "VPACX": 0.4})],
+    "IEV": [yahoo({"VEURX": 1.0})],
+    "EPP": [yahoo({"EWA": 0.60, "EWH": 0.28, "EWS": 0.12})],
     "EEM": [yahoo({"VEIEX": 1.0})],
     "IEF": [yahoo({"VFITX": 1.0}, excess_scale=1.33)],
     "TLT": [yahoo({"VUSTX": 1.0}, excess_scale=1.11)],
@@ -149,7 +154,7 @@ LABELS: dict[str, list[str]] = {
     "XLK": ["French industry: business equipment"], "XLP": ["French industry: non-durables"],
     "XLU": ["French industry: utilities"], "XLV": ["French industry: health"],
     "XLY": ["French industries: 75% shops, 25% durables"], "QQQ": ["^NDX, price index"],
-    "EFA": ["60% VEURX + 40% VPACX"], "EEM": ["VEIEX"],
+    "EEM": ["VEIEX"], "IEV": ["VEURX"], "EPP": ["60% EWA + 28% EWH + 12% EWS"],
     "IEF": ["VFITX, excess return x 1.33"], "TLT": ["VUSTX, excess return x 1.11"],
     "GLD": ["GC=F gold futures", "Gold miners (VGPMX) hedged, vol-scaled, demeaned"],
     "DBC": ["^SPGSCI + T-bills"], "UUP": ["DX-Y.NYB dollar index"], "SPY": ["VFINX"],

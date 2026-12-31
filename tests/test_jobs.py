@@ -298,7 +298,7 @@ class TestPensionRebalance:
         b = bundle.upto(asof)
         market = b["market"].copy()
         this_month = market.index.to_period("M") == asof.to_period("M")
-        market.loc[this_month] *= np.linspace(1, 1.15, this_month.sum())[:, None]
+        market.loc[this_month] *= np.linspace(1, 1.30, this_month.sum())[:, None]
         panels = {k: b[k] for k in ("vix", "carry", "dollar_value", "vixy")}
         b = DataBundle.build(b.prices, market=market, **panels)
         book, summary = run("core_multiasset", None, 3_000_000.0, b)
@@ -575,13 +575,14 @@ class TestLivePrices:
         assert fixed.prices["DBC"].iloc[-1] == core_bundle.prices["DBC"].iloc[-2]
 
     def test_run_holds_a_frozen_ticker_and_trades_the_rest(self, core_bundle):
-        held = pd.Series({"XLK": 0.12, "DBC": 0.03, "IEF": 0.1})
+        # XLK above the position cap (0.2 of a 1.3x book), so a free run must trade it
+        held = pd.Series({"XLK": 0.40, "DBC": 0.03, "IEF": 0.1})
         day = core_bundle.index[-1]
         free, _ = run("core_multiasset", held, 3e6, core_bundle, execution_day=day)
         book, summary = run("core_multiasset", held, 3e6, core_bundle, execution_day=day,
                             frozen=["XLK"])
-        assert abs(free.loc["XLK", "target"] - 0.12) > 1e-3  # it would have traded
-        assert book.loc["XLK", "target"] == pytest.approx(0.12) and not book.loc["XLK", "order"]
+        assert abs(free.loc["XLK", "target"] - 0.40) > 1e-3  # it would have traded
+        assert book.loc["XLK", "target"] == pytest.approx(0.40) and not book.loc["XLK", "order"]
         assert summary["frozen"] == ["XLK"]
         assert book["target"].sum() == pytest.approx(1.0)  # the difference sits in cash
         assert book.drop(index="XLK")["order"].any()
