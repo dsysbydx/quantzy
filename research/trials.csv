@@ -1,0 +1,2 @@
+date,commit,study,variant,rule,n_variants,start,end,sharpe_variant,sharpe_base,d_full,d_train,d_test,gain,se_gain,block_t,t_required,passed
+2026-12-31,d5b1703,research_tech_prior_recheck,tech 0.35 vs 0.30,alpha,1,2008-09-10,2026-10-30,1.3525,1.2842,0.068339,0.069224,0.073276,0.068339,0.03862,1.7534,1.5,False
