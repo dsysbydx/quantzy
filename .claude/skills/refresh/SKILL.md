@@ -72,8 +72,10 @@ Only after step 1 succeeded with fresh prices (not after a failed run, and not w
    look at the text. It should be the strategy's tear-sheet and nothing else.
 2. If this conversation has not yet read or published the artifact, read it first
    (`Artifact` action `read`, url `https://claude.ai/artifact/KagCis5282eJCN3qJmnim9`).
-3. Publish `.cache/tearsheet/core_multiasset.html` with that `url`, to keep the link people
-   already have. No `icon`, no `force`. Never publish without the `url`; that would create a
+3. Publish both files to that artifact, to keep the link people already have:
+   `.cache/tearsheet/core_multiasset.html` as `index.html` and `.cache/tearsheet/signals.js`
+   as `signals.js` (the Signals tab loads it; without it the tab shows a load error). No
+   `icon`, no `force`. Never publish without the artifact's slug or `url`; that would create a
    second artifact. On a conflict, report it and stop; do not overwrite.
 4. End the commentary with one line: published, with the link and the data-through date.
    If the publish was refused or failed, say so instead.

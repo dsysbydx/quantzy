@@ -115,10 +115,16 @@ The page's History toggle switches between the run on the ETFs' own prices (from
 and the run with proxy history from 1997 (`quantzy/strategies/core_proxies.py`): full, since
 2000, and before 2008-09.
 
+The page has two tabs: Backtest, and Signals, a deep dive into each alpha's input, scale
+and z-score over time, by strategy or by asset. The Signals tab's data is written beside the
+page as `.cache/tearsheet/signals.js` and loaded when the tab is opened, so keep the two
+files together.
+
 The HTML file is for local viewing. The shared copy is a Claude Artifact:
-<https://claude.ai/artifact/KagCis5282eJCN3qJmnim9> (private; share it from the page's
-Share menu). To update it after re-running the export, ask Claude Code to *publish
-`.cache/tearsheet/core_multiasset.html` to that artifact URL*. Publishing to the existing
+<https://claude.ai/artifact/KagCis5282eJCN3qJmnim9> (share it from the page's Share menu).
+To update it after re-running the export, ask Claude Code to *publish
+`.cache/tearsheet/core_multiasset.html` (as `index.html`) and `.cache/tearsheet/signals.js`
+to that artifact URL*. Publishing to the existing
 URL keeps the link people already have; publishing without it creates a new artifact. To
 refresh prices first, delete `.cache/prices` (see below).
 
