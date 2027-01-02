@@ -355,7 +355,9 @@ def run(strategy_name: str = "core_multiasset", holdings: pd.Series | None = Non
 
     ovs = overlays(module)
     universe = list(strategy.universe.tickers)
-    extra = [ov.ASSET for ov in ovs if ov.ASSET not in universe]  # traded only by overlays
+    # traded only by overlays (one entry each, though several overlays may share one)
+    extra = list(dict.fromkeys(ov.ASSET for ov in ovs if ov.ASSET not in universe))
+    sharers = pd.Series([ov.ASSET for ov in ovs]).value_counts()
     w = pd.Series(0.0, index=universe + extra)
     if holdings is not None and len(holdings):
         unknown = [t for t in holdings.index if t not in w.index]
@@ -377,13 +379,15 @@ def run(strategy_name: str = "core_multiasset", holdings: pd.Series | None = Non
     equity = float(w.reindex(getattr(module, "EQUITY", [])).fillna(0.0).sum())
     for ov in ovs:
         kw = {"equity": equity} if getattr(ov, "USES_EQUITY", False) else {}
-        if ov.ASSET in extra:
-            now = float(w[ov.ASSET])
+        if ov.ASSET in extra and sharers[ov.ASSET] == 1:
+            now = float(w[ov.ASSET])  # the whole holding is this overlay's
         else:
             now = 0.0 if funding else ov.target_after_close(held_from, bundle, **kw)
         overlay_now[ov.ASSET] += now
         per_overlay[ov.NAME] = float(ov.target_after_close(execution_day, bundle, now, **kw))
         overlay_next[ov.ASSET] += per_overlay[ov.NAME]
+    for t in extra:  # an asset only overlays trade is theirs as held, however they share it
+        overlay_now[t] = float(w[t])
     w[cash] = 1.0 - w.drop(cash).sum()
     w_total = w.copy()
     w = (w - overlay_now).clip(lower=0.0).loc[universe]

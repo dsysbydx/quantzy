@@ -20,9 +20,10 @@ Lifecycle of an idea:
 ``REGISTRY`` maps a strategy's name to its module, for jobs that pick one by name.
 
 An *overlay* is a rule-based position added on top of a saved strategy (no optimizer), such
-as :mod:`treasury_month_end`, :mod:`vix_hedge`, :mod:`pension_rebalance` and the Treasury
-auction overlays (:mod:`treasury_auction`). A strategy lists the overlays it runs with in
-``OVERLAYS``; ``OVERLAY_REGISTRY`` maps their names to modules, each defining
+as :mod:`treasury_month_end`, :mod:`vix_hedge`, :mod:`pension_rebalance`, the Treasury
+auction overlays (:mod:`treasury_auction`) and :mod:`pre_holiday`. A strategy lists the
+overlays it runs with in ``OVERLAYS``; ``OVERLAY_REGISTRY`` maps their names to modules,
+each defining
 
 * ``NAME``, ``ASSET`` (which may be outside the strategy's universe) and ``SIZE``;
 * ``asset_prices(bundle)`` -- the asset's closes, from the strategy's data;
@@ -43,6 +44,7 @@ from types import ModuleType
 from quantzy.strategies import (
     core_multiasset,
     pension_rebalance,
+    pre_holiday,
     treasury_auction_10y,
     treasury_auction_30y,
     treasury_month_end,
@@ -60,6 +62,7 @@ OVERLAY_REGISTRY: dict[str, ModuleType] = {
     pension_rebalance.NAME: pension_rebalance,
     treasury_auction_10y.NAME: treasury_auction_10y,
     treasury_auction_30y.NAME: treasury_auction_30y,
+    pre_holiday.NAME: pre_holiday,
 }
 
 
@@ -78,4 +81,4 @@ def overlays(strategy: ModuleType) -> list[ModuleType]:
 
 __all__ = ["REGISTRY", "OVERLAY_REGISTRY", "get", "overlays", "core_multiasset",
            "treasury_month_end", "vix_hedge", "pension_rebalance",
-           "treasury_auction_10y", "treasury_auction_30y"]
+           "treasury_auction_10y", "treasury_auction_30y", "pre_holiday"]

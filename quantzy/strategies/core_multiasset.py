@@ -120,6 +120,12 @@ Snapshot (2008-09-10 .. 2026-10-16, trades charged 1-5 bp by ETF, borrow at T-bi
     drawdown -15.1%, paired blocks t -0.26; the four average 6.9% of NAV (Japan 9-16% in
     2013-18), non-US 12% of equity against 4%. Sharpe figures above this paragraph are for
     the 17 ETFs with EFA.
+    The pre-holiday overlay (2027-01-02, ``pre_holiday``, +0.5x SPY over the last three
+    trading days before each NYSE holiday, ~27 days a year; ``research_pre_holiday_window``):
+    Sharpe over T-bills 1.353 -> 1.449 to 2026-10-30 (train 1.442 -> 1.536, test 1.283 ->
+    1.380), return 15.1% -> 17.1%, vol 10.1% -> 10.9%, max drawdown -14.5% -> -15.2%. A bet,
+    adopted by the user: block t 1.74 against the family bar of 2.12 (it passes no-harm).
+    Judge it on live results.
 """
 
 from __future__ import annotations
@@ -240,7 +246,7 @@ VALUE_WINDOW, VALUE_Z_WINDOW = 1260, 2520
 
 #: Rule-based positions run on top of this book (``quantzy.strategies.OVERLAY_REGISTRY``).
 OVERLAYS = ("treasury_month_end", "vix_hedge", "pension_rebalance", "treasury_auction_10y",
-            "treasury_auction_30y")
+            "treasury_auction_30y", "pre_holiday")
 #: The VIX hedge overlay's asset, loaded as a panel (it is not in the optimizer's universe).
 HEDGE = "VIXY"
 

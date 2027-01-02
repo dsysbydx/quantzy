@@ -133,7 +133,7 @@ class TestTreasuryMonthEnd:
         book, summary = run("core_multiasset", None, 3_000_000.0, bundle)
         assert set(summary["overlays"]) == {"treasury_month_end", "vix_hedge",
                                             "pension_rebalance", "treasury_auction_10y",
-                                            "treasury_auction_30y"}
+                                            "treasury_auction_30y", "pre_holiday"}
 
 
 def _vix_bundle(vix: list[float], vixy_ret: float = 0.0):
